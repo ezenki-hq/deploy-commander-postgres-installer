@@ -432,12 +432,13 @@ Angular 21. Import the stylesheet from the matching Manager SDK framework packag
 
 Each block accepts a `Wire`, optional `resourceId`, settings, and controlled `{ connectionIds }`
 data. Omit settings to use the documented owner approval contract: send
-`{ action: "create-connection", resource }` and receive `{ connection }`. This opens the existing
-approval choices. `{ mode: "simple", database: "orders" }` asks the owner to provision a fixed
-database and generate a login through the newer connection-block envelope; add
-`username: "orders_app"` to request an exact login. The owner shows fixed choices read-only for
-approval and always generates the password. Optional caller labels follow the existing PostgreSQL
-label rules. Set `resourceId` to pin the picker to one accessible PostgreSQL resource.
+`{ action: "create-connection", resource }` and receive `{ connection }`. This opens the owner's
+approval choices. `{ mode: "simple", database: "orders" }` requests fixed database access and an
+automatically generated login through the same action, with the database and create operation
+included in the metadata. A caller-supplied username uses the newer exact-login envelope and
+requires a compatible owner. The owner shows fixed choices read-only for approval and always
+generates the password. Optional caller labels follow the existing PostgreSQL label rules. Set
+`resourceId` to pin the picker to one accessible PostgreSQL resource.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A
