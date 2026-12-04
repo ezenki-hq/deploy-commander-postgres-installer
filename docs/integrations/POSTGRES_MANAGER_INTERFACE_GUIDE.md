@@ -450,16 +450,20 @@ one of the React, Vue, Svelte, or Angular adapters. The core uses Manager SDK `^
 installer interface `^0.8.1`; adapter peer baselines are React 19, Vue 3.5, Svelte 5.20+, and
 Angular 21. Import the stylesheet from the matching Manager SDK framework package.
 
-Each block accepts a `Wire`, optional `resourceId`, settings, and controlled `{ connectionIds }`
-data. Omit settings to use the documented owner approval contract: send
-`{ action: "create-connection", resource }` and receive `{ connection }`. This opens the owner's
-approval choices. `{ mode: "simple", database: "orders" }` requests fixed database access and an
-automatically generated login through the same action, with the database and create operation
-included in the metadata. This generated-login request works with the existing PostgreSQL owner.
-An optional caller-supplied username is the top-level `username` field on that same action and
-requires the corrected owner. The owner shows fixed choices read-only for approval and always
-generates the password. Optional caller labels follow the existing PostgreSQL label rules. Set
-`resourceId` to pin the picker to one accessible PostgreSQL resource.
+Each block accepts a `Wire`, optional `resourceId`, a request, and controlled `{ connectionIds }`
+data. Omit `request` to send exactly `{ action: "create-connection", resource }` and open the
+PostgreSQL manager's existing access and database choices. For a new database, the corrected owner
+also lets the user enter an optional exact username in its approval dialog.
+
+Set `request="prompt"` to ask for a database and optional username in the block before opening
+PostgreSQL approval. Set `request={{ database: "orders", username: "orders_app" }}` to provide the
+values from the consuming manager. Both send the same `create-connection` action with database
+access fields and optional top-level `username`. Omitting the username lets PostgreSQL generate
+the login. Generated-login requests work with the existing PostgreSQL owner. A consumer-supplied
+username requires the owner version that accepts top-level `username`. The owner generates the
+password in all three flows. Optional caller labels follow the existing PostgreSQL label rules.
+Set `resourceId` to pin the picker to one accessible PostgreSQL resource. The previous React
+`settings={{ mode: "simple", database, username?, labels? }}` prop remains a compatibility alias.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A

@@ -9,8 +9,27 @@ import '@ezenki/deploy-commander-manager-sdk-react/styles.css';
 <PostgresConnectionBlock wire={wire} data={data} onDataChange={setData} />;
 ```
 
-Controlled data is `{ connectionIds: string[] }`. A fixed database with an owner-generated login uses `settings={{ mode: 'simple', database: 'orders' }}`; optionally set `resourceId="postgres-resource-id"` to pin discovery. This sends the existing `create-connection` action and works with the existing PostgreSQL owner. Omitted `settings` opens the owner's approval choices through `{ action: 'create-connection', resource }` and receives `{ connection }`.
+Controlled data is `{ connectionIds: string[] }`. Optionally set `resourceId="postgres-resource-id"` to pin discovery. The default opens the PostgreSQL manager's setup dialog through `{ action: 'create-connection', resource }` and receives `{ connection }`.
 
-An optional `settings.username` is sent as top-level `username` on that same action. Deploy the corrected PostgreSQL owner before requesting an exact username. The block provides discovery, selection, create, and remove controls. Remove only changes the parent’s selected IDs.
+Ask for a database in the block, with an optional exact username:
+
+```tsx
+<PostgresConnectionBlock wire={wire} request="prompt" data={data} onDataChange={setData} />
+```
+
+Or supply values from the consuming manager. The block shows no request form:
+
+```tsx
+<PostgresConnectionBlock
+  wire={wire}
+  request={{ database: 'orders', username: 'orders_app' }}
+  data={data}
+  onDataChange={setData}
+/>
+```
+
+Both named database requests use the existing `create-connection` action and work with an existing PostgreSQL owner when the username is omitted. PostgreSQL generates the login in that case. An optional `username` on a named database request needs the PostgreSQL owner version that accepts the top-level field. For owner-configured access, the corrected owner also offers an optional username for a new database in its own dialog. Existing database and full access requests keep generated logins.
+
+The previous `settings={{ mode: 'simple', database, username?, labels? }}` prop remains a compatibility alias. `request` takes precedence when both are supplied. Remove only changes the parent’s selected IDs.
 
 For exact usernames, the corrected owner reserves the requested role with `NOLOGIN`; a matching interrupted reservation can resume. Existing unmanaged roles or another logical claim produce a sanitized conflict. Provisioning uses run secrets and persists the `USERNAME` and `PASSWORD` connection secrets.

@@ -15,8 +15,11 @@ cp "$repo_root/postgres-connection-test-manager/package.json" "$manager/package.
 cp "$repo_root/postgres-connection-test-manager/README.md" "$manager/README.md"
 
 core_source="$workspace/packages/connection-core/src/index.ts"
+react_source="$workspace/packages/connection-react/src/index.tsx"
 cp "$core_source" "$tmp/current-core-index.ts"
+cp "$react_source" "$tmp/current-react-index.tsx"
 git -C "$repo_root" show '2fea2ee^:packages/connection-core/src/index.ts' > "$core_source"
+git -C "$repo_root" show '2fea2ee^:packages/connection-react/src/index.tsx' > "$react_source"
 npm ci --prefix "$workspace/packages" --no-audit --no-fund
 npm run build --prefix "$workspace/packages/connection-core"
 npm run build --prefix "$workspace/packages/connection-react"
@@ -31,6 +34,7 @@ echo 'Seeded the standalone manager with the stale pre-2fea2ee core build.'
 
 # Rebuild sibling packages from current source while leaving the consumer copy stale.
 cp "$tmp/current-core-index.ts" "$core_source"
+cp "$tmp/current-react-index.tsx" "$react_source"
 npm run build --prefix "$workspace/packages/connection-core"
 npm run build --prefix "$workspace/packages/connection-react"
 

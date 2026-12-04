@@ -1,6 +1,6 @@
 # React PostgreSQL connection test manager
 
-This small manager exercises the PostgreSQL connection block against an owner manager in Deploy Commander. The compatible PostgreSQL owner must already be deployed, and your manager must be able to access its `postgres` resource.
+This small manager exercises all three PostgreSQL connection request flows against an owner manager in Deploy Commander. The PostgreSQL owner must already be deployed, and your manager must be able to access its `postgres` resource.
 
 This project is a separate Deploy Commander consumer. It uses local file dependencies for the React block and shared core so you can test them before publishing to npm.
 
@@ -10,8 +10,8 @@ From this directory, bootstrap the packages workspace once with `npm ci --prefix
 
 Run `npm run format` or `npm run format:check` here to format and check this manager. The packages workspace has its own format commands in `packages`.
 
-The default **Fixed database** request targets `connection_block_test` and opens the existing owner approval dialog with one enabled **Approve** action. The owner generates the login. Choose **Owner approval** to provide the database and access choices in the owner dialog. The selected connection ID appears below the block. **Remove** clears it from this manager's selection. The selection lasts for the current page session, and you can select the connection again from the picker.
+The default **Configure in PostgreSQL manager** choice sends only the existing create action and resource. The user chooses database access in the PostgreSQL manager and can set an optional username for a new database. **Ask in the connection block** prompts for a database and optional username before opening PostgreSQL approval. **Supply values from this manager** sends the database and optional username supplied in this manager. When a username is omitted, PostgreSQL generates the login. The selected connection ID appears below the block. **Remove** clears it from this manager’s selection. The selection lasts for the current page session, and you can select the connection again from the picker.
 
 To publish, copy `.env.example` to `.env` and fill in the Deploy Commander URL and credentials, or supply `COMMANDER_URL`, `COMMANDER_USERNAME`, and `COMMANDER_PASSWORD` in the environment. Both `npm run publish:manager` and `npm run deploy` build and refresh the local packages before invoking Deploy Commander. `deploy` delegates to `publish:manager` so the bundle is built once.
 
-Verify both request modes inside the published manager. Approve and cancel a fixed database request, approve an owner-configured request, remove a selection, and select it again.
+Verify all three request flows inside the manager. Approve and cancel a block prompt, approve a manager-supplied request, configure a request in the PostgreSQL owner, remove a selection, and select it again. Exact usernames supplied by a consumer need the owner version that accepts top-level `username`. Exact usernames entered in the owner's dialog need the owner UI update.

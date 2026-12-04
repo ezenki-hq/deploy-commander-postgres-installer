@@ -20,13 +20,122 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function mockAvailablePostgres() {
+  sendRPC.mockImplementation(async ({ request }) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' };
+    if (request === 'getResources')
+      return {
+        ok: true,
+        result: {
+          items: [
+            {
+              id: 'pg-1',
+              manager: 'owner',
+              agent: 'agent',
+              type: 'postgres',
+              name: 'postgres',
+              external: false,
+              created_at: 'now',
+              updated_at: 'now',
+            },
+          ],
+          limit: 50,
+          offset: 0,
+          total: 1,
+        },
+      };
+    if (request === 'getConnections')
+      return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } };
+    return { ok: false, error: new Error('unexpected') };
+  });
+  startInterface.mockResolvedValue({
+    close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+  });
+}
+
 it('explains that the manager must be opened in Deploy Commander when visited directly', () => {
   render(<App embedded={false} />);
   expect(screen.getByText(/open this manager inside Deploy Commander/i)).toBeTruthy();
   expect(createWire).not.toHaveBeenCalled();
 });
 
-it('defaults to a fixed database and opens the existing owner approval flow', async () => {
+it('defaults to PostgreSQL manager configuration with a bare create action', async () => {
+  mockAvailablePostgres();
+  render(<App embedded />);
+  await screen.findByRole('option', { name: 'postgres' });
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  expect(screen.queryByLabelText('Username (optional)')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: { action: 'create-connection', resource: 'pg-1' },
+    }),
+  );
+});
+
+it('collects request values inside the connection block only in prompt mode', async () => {
+  mockAvailablePostgres();
+  render(<App embedded />);
+  fireEvent.change(await screen.findByLabelText('Request mode'), {
+    target: { value: 'prompt' },
+  });
+  await screen.findByRole('option', { name: 'postgres' });
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
+  fireEvent.change(screen.getByLabelText('Username (optional)'), {
+    target: { value: 'orders_app' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
+      },
+    }),
+  );
+});
+
+it('supplies a manager-owned request without rendering the block prompt and blocks an empty database', async () => {
+  mockAvailablePostgres();
+  render(<App embedded />);
+  fireEvent.change(await screen.findByLabelText('Request mode'), {
+    target: { value: 'manager' },
+  });
+  const database = await screen.findByLabelText('Database');
+  fireEvent.change(database, { target: { value: 'orders' } });
+  fireEvent.change(screen.getByLabelText('Username (optional)'), {
+    target: { value: 'orders_app' },
+  });
+  await screen.findByRole('option', { name: 'postgres' });
+  expect(screen.queryByLabelText('Username (optional)')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
+      },
+    }),
+  );
+  fireEvent.change(database, { target: { value: ' ' } });
+  expect(screen.getByText(/enter a database name/i)).toBeTruthy();
+  expect(startInterface).toHaveBeenCalledOnce();
+});
+
+it('defaults to PostgreSQL owner configuration and opens its approval flow', async () => {
   sendRPC.mockImplementation(async ({ request }) => {
     if (request === 'getManager') return { ok: true, result: 'consumer' };
     if (request === 'getResources')
@@ -58,6 +167,8 @@ it('defaults to a fixed database and opens the existing owner approval flow', as
     close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
   });
   const view = render(<App embedded />);
+  expect((screen.getByLabelText('Request mode') as HTMLSelectElement).value).toBe('owner');
+  expect(screen.queryByLabelText('Database')).toBeNull();
   await screen.findByRole('option', { name: 'postgres' });
   fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
   await waitFor(() =>
@@ -66,9 +177,6 @@ it('defaults to a fixed database and opens the existing owner approval flow', as
       metadata: {
         action: 'create-connection',
         resource: 'pg-1',
-        scope: 'database',
-        operation: 'create',
-        database: 'connection_block_test',
       },
     }),
   );
@@ -108,6 +216,7 @@ it('allows changing the fixed database and blocks an empty name', async () => {
     close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
   });
   render(<App embedded />);
+  fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'manager' } });
   expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe(
     'connection_block_test',
   );
@@ -162,7 +271,6 @@ it('allows selecting owner-configured access', async () => {
     close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
   });
   render(<App embedded />);
-  fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'owner' } });
   expect((screen.getByLabelText('Request mode') as HTMLSelectElement).value).toBe('owner');
   expect(screen.queryByLabelText('Database')).toBeNull();
   await screen.findByRole('option', { name: 'postgres' });

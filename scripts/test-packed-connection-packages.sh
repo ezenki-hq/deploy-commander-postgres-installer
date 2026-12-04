@@ -32,7 +32,7 @@ import { createRoot } from 'react-dom/client';
 import type { Wire } from '@ezenki/deploy-commander-installer-interface';
 import { PostgresConnectionBlock } from '@ezenki/deploy-commander-postgres-connection-react';
 import '@ezenki/deploy-commander-manager-sdk-react/styles.css';
-createRoot(document.getElementById('root')!).render(<PostgresConnectionBlock wire={{} as Wire} data={{connectionIds:[]}} onDataChange={()=>{}} settings={{mode:'simple',database:'orders',username:'orders_app'}}/>);
+createRoot(document.getElementById('root')!).render(<PostgresConnectionBlock wire={{} as Wire} data={{connectionIds:[]}} onDataChange={()=>{}} request="prompt"/>);
 TSX
       cat >tsconfig.json <<'JSON'
 {"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","jsx":"react-jsx","strict":true,"skipLibCheck":true,"noEmit":true,"types":["react","react-dom"]},"include":["src"]}
@@ -55,7 +55,7 @@ export default defineConfig({
 });
 VITE
       npx vitest run packages/connection-react/src/connectionBlock.integration.test.tsx \
-        -t 'round-trips a fixed database'
+        -t 'round-trips a fixed database|collects a database in the block prompt|lets PostgreSQL configure the database and generated login'
       ;;
     vue)
       npm install --no-audit --no-fund "$core" "$adapter" vue@^3.5 @vitejs/plugin-vue@^5 vite@^6 vue-tsc@^2 typescript@~5.9 @ezenki/deploy-commander-manager-sdk-vue@^1.0.0 @ezenki/deploy-commander-installer-interface@^0.8.1
