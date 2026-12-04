@@ -218,3 +218,73 @@ it('keeps the second resource selected after the request changes', async () => {
   );
   fixture.destroy();
 });
+
+it('shows inline prompt fields above create after request changes and creates for the selected resource', async () => {
+  await TestBed.configureTestingModule({ imports: [PostgresConnectionBlock] }).compileComponents();
+  const fixture = TestBed.createComponent(PostgresConnectionBlock);
+  const wire = fakeWire([resource, { ...resource, id: 'pg-2', manager: 'owner-2' }], []);
+  fixture.componentRef.setInput('wire', wire);
+  fixture.componentRef.setInput('data', { connectionIds: [] });
+  fixture.detectChanges(false);
+  await vi.waitFor(() =>
+    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-1', loading: false }),
+  );
+  fixture.detectChanges(false);
+
+  const root: HTMLElement = fixture.nativeElement;
+  const picker = root.querySelector<HTMLSelectElement>('select')!;
+  picker.value = 'pg-2';
+  picker.dispatchEvent(new Event('change'));
+  await vi.waitFor(() =>
+    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-2', loading: false }),
+  );
+  fixture.componentRef.setInput('request', 'prompt');
+  fixture.detectChanges(false);
+
+  const database = root.querySelector<HTMLInputElement>('input[aria-label="Database"]');
+  const username = root.querySelector<HTMLInputElement>('input[aria-label="Username (optional)"]');
+  const connectionPicker = root.querySelectorAll('select')[1];
+  let create = Array.from(root.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('Create PostgreSQL connection'),
+  )!;
+  expect(database).toBeTruthy();
+  expect(username).toBeTruthy();
+  expect(
+    connectionPicker.compareDocumentPosition(database!) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(database!.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(username!.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    Array.from(root.querySelectorAll('button')).some((button) =>
+      button.textContent?.includes('Cancel'),
+    ),
+  ).toBe(false);
+  expect(picker.value).toBe('pg-2');
+  expect(create.disabled).toBe(true);
+  database!.value = 'ledger';
+  database!.dispatchEvent(new Event('input'));
+  username!.value = 'ledger_app';
+  username!.dispatchEvent(new Event('input'));
+  fixture.detectChanges(false);
+  create = Array.from(root.querySelectorAll('button')).find((button) =>
+    button.textContent?.includes('Create PostgreSQL connection'),
+  )!;
+  expect(create.disabled).toBe(false);
+  create.click();
+  await vi.waitFor(() => expect(wire.startInterface).toHaveBeenCalledOnce());
+  expect(wire.startInterface).toHaveBeenCalledWith({
+    manager: 'owner-2',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-2',
+      scope: 'database',
+      operation: 'create',
+      database: 'ledger',
+      username: 'ledger_app',
+    },
+  });
+  fixture.componentRef.setInput('request', undefined);
+  fixture.detectChanges(false);
+  expect(root.querySelector('input[aria-label="Database"]')).toBeNull();
+  fixture.destroy();
+});

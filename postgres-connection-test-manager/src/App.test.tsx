@@ -79,7 +79,13 @@ it('collects request values inside the connection block only in prompt mode', as
     target: { value: 'prompt' },
   });
   await screen.findByRole('option', { name: 'postgres' });
-  fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
+  const database = await screen.findByLabelText('Database');
+  const username = screen.getByLabelText('Username (optional)');
+  const create = screen.getByRole('button', { name: 'Create PostgreSQL connection' });
+  expect(database.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(username.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  fireEvent.change(database, { target: { value: 'orders' } });
   fireEvent.change(screen.getByLabelText('Username (optional)'), {
     target: { value: 'orders_app' },
   });
@@ -156,7 +162,7 @@ it('shows where to configure each request and keeps the chosen server when switc
   ).toBeTruthy();
   fireEvent.change(mode, { target: { value: 'prompt' } });
   expect(
-    screen.getByText('Create opens a form here for the database and optional username.'),
+    screen.getByText('Database and optional username fields appear above Create in the block.'),
   ).toBeTruthy();
   expect(screen.getByLabelText('Database')).toBeTruthy();
   expect(screen.getByLabelText('Username (optional)')).toBeTruthy();

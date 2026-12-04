@@ -207,3 +207,55 @@ it('keeps the second resource selected after the request changes', async () => {
     }),
   );
 });
+
+it('renders prompt inputs above create after changing request mode and uses the selected resource', async () => {
+  const { wire } = fakeWire([resource, { ...resource, id: 'pg-2', manager: 'owner-2' }], []);
+  const props = { wire, data: { connectionIds: [] }, onDataChange: vi.fn() };
+  const view = render(PostgresConnectionBlock, { props });
+  const picker = screen.getByLabelText('PostgreSQL resource') as HTMLSelectElement;
+  await waitFor(() => expect(picker.value).toBe('pg-1'));
+  await fireEvent.change(picker, { target: { value: 'pg-2' } });
+  await waitFor(() => expect(picker.value).toBe('pg-2'));
+  await waitFor(() =>
+    expect((screen.getByLabelText('Connection') as HTMLSelectElement).disabled).toBe(false),
+  );
+  await view.rerender({ ...props, request: 'prompt' });
+
+  const database = await screen.findByLabelText('Database');
+  const username = screen.getByLabelText('Username (optional)');
+  const connectionPicker = screen.getByLabelText('Connection');
+  const create = screen.getByRole('button', {
+    name: 'Create PostgreSQL connection',
+  }) as HTMLButtonElement;
+  expect(database.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(username.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    connectionPicker.compareDocumentPosition(database) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(picker.value).toBe('pg-2');
+  expect(create.disabled).toBe(true);
+  await fireEvent.input(database, { target: { value: 'partial' } });
+  await view.rerender({ ...props, request: 'prompt', data: { connectionIds: [] } });
+  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('partial');
+  await fireEvent.input(screen.getByLabelText('Database'), { target: { value: 'ledger' } });
+  await fireEvent.input(screen.getByLabelText('Username (optional)'), {
+    target: { value: 'ledger_app' },
+  });
+  expect(create.disabled).toBe(false);
+  await fireEvent.click(create);
+  await waitFor(() => expect(wire.startInterface).toHaveBeenCalledOnce());
+  expect(wire.startInterface).toHaveBeenCalledWith({
+    manager: 'owner-2',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-2',
+      scope: 'database',
+      operation: 'create',
+      database: 'ledger',
+      username: 'ledger_app',
+    },
+  });
+  await view.rerender({ ...props, request: undefined });
+  await waitFor(() => expect(screen.queryByLabelText('Database')).toBeNull());
+});

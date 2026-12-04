@@ -455,15 +455,23 @@ data. Omit `request` to send exactly `{ action: "create-connection", resource }`
 PostgreSQL manager's existing access and database choices. For a new database, the corrected owner
 also lets the user enter an optional exact username in its approval dialog.
 
-Set `request="prompt"` to ask for a database and optional username in the block before opening
-PostgreSQL approval. Set `request={{ database: "orders", username: "orders_app" }}` to provide the
-values from the consuming manager. Both send the same `create-connection` action with database
-access fields and optional top-level `username`. Omitting the username lets PostgreSQL generate
-the login. Generated-login requests work with the existing PostgreSQL owner. A consumer-supplied
-username requires the owner version that accepts top-level `username`. The owner generates the
-password in all three flows. Optional caller labels follow the existing PostgreSQL label rules.
-Set `resourceId` to pin the picker to one accessible PostgreSQL resource. The previous React
+Set the adapter's `request` prop/input to `prompt` to show database and optional username fields
+inline above **Create PostgreSQL connection**. Create remains disabled until the database is
+filled and then opens PostgreSQL approval. There is no local cancel action. Set `request` to a
+database object to provide values from the consuming manager. Both modes work in React, Vue,
+Svelte, and Angular, and send the same `create-connection` action with database access fields and
+optional top-level `username`. Omitting the username lets PostgreSQL generate the login.
+Generated-login requests work with the existing PostgreSQL owner. A consumer-supplied username
+requires the owner version that accepts top-level `username`. The owner generates the password in
+all three flows. Optional caller labels follow the existing PostgreSQL label rules. Set
+`resourceId` to pin the picker to one accessible PostgreSQL resource. The previous
 `settings={{ mode: "simple", database, username?, labels? }}` prop remains a compatibility alias.
+
+Examples: React uses `request="prompt"`, Vue uses `request="prompt"` or
+`:request="{ database: 'orders' }"`, Svelte uses `request="prompt"` or
+`request={{ database: 'orders' }}`, and Angular uses `request="prompt"` or
+`[request]="{ database: 'orders' }"`. The fixed `request` input takes precedence over
+`settings`.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A

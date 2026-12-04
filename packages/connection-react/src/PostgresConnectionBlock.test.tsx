@@ -129,9 +129,20 @@ it('shows the request form as soon as prompt mode is selected', async () => {
   await screen.findByRole('option', { name: 'connection-1' });
   const database = await screen.findByLabelText('Database');
   const username = screen.getByLabelText('Username (optional)');
+  const connectionPicker = screen.getByLabelText('Connection');
   const createButton = screen.getByRole('button', {
     name: 'Create PostgreSQL connection',
   }) as HTMLButtonElement;
+  expect(
+    database.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    username.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    connectionPicker.compareDocumentPosition(database) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   expect(createButton.disabled).toBe(true);
   fireEvent.change(database, { target: { value: 'orders' } });
   fireEvent.change(username, { target: { value: 'orders_app' } });
@@ -152,22 +163,31 @@ it('shows the request form as soon as prompt mode is selected', async () => {
   });
 });
 
-it('clears the visible form on cancel and context changes', async () => {
-  const transport = wire();
+it('clears the visible form when prompt mode or context changes', async () => {
+  const transport = wire([resource, { ...resource, id: 'pg-2', manager: 'owner-2' }]);
   const props = {
     wire: transport.value,
-    resourceId: 'pg-1',
     request: 'prompt' as const,
     data: { connectionIds: [] },
     onDataChange: vi.fn(),
   };
   const view = render(<PostgresConnectionBlock {...props} />);
   await screen.findByRole('option', { name: 'connection-1' });
+  const resourcePicker = screen.getByLabelText('PostgreSQL resource');
+  fireEvent.change(resourcePicker, { target: { value: 'pg-2' } });
+  await waitFor(() => expect((resourcePicker as HTMLSelectElement).value).toBe('pg-2'));
   fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.change(resourcePicker, { target: { value: 'pg-1' } });
+  await waitFor(() =>
+    expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe(''),
+  );
   expect(transport.value.startInterface).not.toHaveBeenCalled();
-
-  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('');
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'mode_draft' } });
+  view.rerender(<PostgresConnectionBlock {...props} request={undefined} />);
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  view.rerender(<PostgresConnectionBlock {...props} />);
+  expect(((await screen.findByLabelText('Database')) as HTMLInputElement).value).toBe('');
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'wire_draft' } });
   const replacementWire = wire();
   view.rerender(<PostgresConnectionBlock {...props} wire={replacementWire.value} />);
   expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('');
@@ -201,6 +221,25 @@ it('uses manager-supplied values ahead of the compatibility settings prop', asyn
     manager: 'owner',
     metadata: expect.objectContaining({ database: 'ledger', username: 'ledger_app' }),
   });
+});
+
+it('shows clear validation when a manager supplies a blank database', async () => {
+  const transport = wire();
+  render(
+    <PostgresConnectionBlock
+      wire={transport.value}
+      request={{ database: '  ' }}
+      data={{ connectionIds: [] }}
+      onDataChange={vi.fn()}
+    />,
+  );
+  await screen.findByRole('option', { name: 'connection-1' });
+  expect(screen.getByRole('alert').textContent).toContain('Database is required');
+  expect(
+    (screen.getByRole('button', { name: 'Create PostgreSQL connection' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  expect(transport.value.startInterface).not.toHaveBeenCalled();
 });
 
 it('ignores a pending child result after replacing settings', async () => {

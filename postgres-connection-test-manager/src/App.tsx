@@ -13,7 +13,7 @@ type Settings = { mode: 'owner' | 'prompt' | 'manager'; database: string; userna
 const requestDescriptions: Record<Settings['mode'], string> = {
   owner:
     'Choose access in the PostgreSQL manager. For a new database, you can also set a username.',
-  prompt: 'Create opens a form here for the database and optional username.',
+  prompt: 'Database and optional username fields appear above Create in the block.',
   manager: 'Create sends the database and optional username above to PostgreSQL for approval.',
 };
 

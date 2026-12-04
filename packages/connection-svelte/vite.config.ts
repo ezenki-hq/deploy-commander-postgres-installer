@@ -6,6 +6,11 @@ export default defineConfig({
   test: { environment: 'jsdom' },
   build: {
     lib: { entry: 'src/index.ts', formats: ['es'], fileName: 'index' },
-    rollupOptions: { external: ['svelte', '@ezenki/deploy-commander-postgres-connection-core'] },
+    rollupOptions: {
+      external: (id) =>
+        id === 'svelte' ||
+        id.startsWith('svelte/') ||
+        id === '@ezenki/deploy-commander-postgres-connection-core',
+    },
   },
 });

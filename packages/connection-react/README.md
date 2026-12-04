@@ -17,6 +17,8 @@ Ask for a database in the block, with an optional exact username:
 <PostgresConnectionBlock wire={wire} request="prompt" data={data} onDataChange={setData} />
 ```
 
+The **Database** and **Username (optional)** fields stay visible inline above **Create PostgreSQL connection**. Create stays disabled until Database is filled. Clicking Create submits the values and opens PostgreSQL approval; the block has no local Cancel action.
+
 Or supply values from the consuming manager. The block shows no request form:
 
 ```tsx

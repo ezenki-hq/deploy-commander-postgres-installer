@@ -43,6 +43,10 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
     : managerRequest
       ? { mode: 'simple' as const, ...managerRequest }
       : props.settings;
+  const fixedDatabase =
+    managerRequest?.database ??
+    (props.settings?.mode === 'simple' ? props.settings.database : undefined);
+  const missingFixedDatabase = !promptMode && fixedDatabase !== undefined && !fixedDatabase.trim();
   useEffect(() => {
     const instance = createPostgresConnectionBlockController(setState);
     controller.current = instance;
@@ -121,30 +125,8 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
           ))}
         </select>
       </label>
-      <div className="dcmsdk-actions">
-        <button
-          className="dcmsdk-button dcmsdk-button-primary"
-          type="button"
-          disabled={
-            pending || !state.resourceId || !state.canAdd || (promptMode && !draft.database.trim())
-          }
-          onClick={startCreate}
-        >
-          Create PostgreSQL connection
-        </button>
-        {state.connectionIds[0] && (
-          <button
-            className="dcmsdk-button"
-            type="button"
-            disabled={pending}
-            onClick={() => controller.current?.remove(state.connectionIds[0])}
-          >
-            Remove
-          </button>
-        )}
-      </div>
       {promptMode && (
-        <div className="dcmsdk-section" aria-label="Request PostgreSQL connection">
+        <>
           <label className="dcmsdk-field">
             <span className="dcmsdk-label">Database</span>
             <input
@@ -161,18 +143,35 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
               onChange={(event) => setDraft({ ...draft, username: event.currentTarget.value })}
             />
           </label>
-          <div className="dcmsdk-actions">
-            <button
-              className="dcmsdk-button"
-              type="button"
-              disabled={pending}
-              onClick={() => setDraft({ database: '', username: '' })}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        </>
       )}
+      <div className="dcmsdk-actions">
+        <button
+          className="dcmsdk-button dcmsdk-button-primary"
+          type="button"
+          disabled={
+            pending ||
+            !state.resourceId ||
+            !state.canAdd ||
+            (promptMode && !draft.database.trim()) ||
+            missingFixedDatabase
+          }
+          onClick={startCreate}
+        >
+          Create PostgreSQL connection
+        </button>
+        {state.connectionIds[0] && (
+          <button
+            className="dcmsdk-button"
+            type="button"
+            disabled={pending}
+            onClick={() => controller.current?.remove(state.connectionIds[0])}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      {missingFixedDatabase && <p role="alert">Database is required for a fixed request.</p>}
       {state.status.kind === 'error' && (
         <p role="alert">{state.notice ?? 'Unable to load PostgreSQL connections.'}</p>
       )}

@@ -208,6 +208,38 @@ it.each(['settings', 'wire', 'pin'] as const)(
   },
 );
 
+it('allows a replacement picker to create while the previous picker request is unresolved', async () => {
+  const previous = setupPicker();
+  await previous.chooseSecond();
+  const child = Promise.withResolvers<unknown>();
+  previous.startInterface.mockResolvedValueOnce({ close: child.promise });
+  const creatingPrevious = previous.controller.create({ database: 'old_request' });
+  await vi.waitFor(() => expect(previous.startInterface).toHaveBeenCalledOnce());
+
+  const replacement = setupPicker();
+  previous.controller.configure(replacement.configuration);
+  await vi.waitFor(() =>
+    expect(previous.onStateChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resourceId: 'pg-1', loading: false, canAdd: true }),
+    ),
+  );
+  await previous.controller.create({ database: 'new_request' });
+  expect(replacement.startInterface).toHaveBeenCalledWith({
+    manager: 'owner',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'new_request',
+    },
+  });
+
+  child.resolve({ ok: false, error: { status: 499, message: 'cancelled' } });
+  await creatingPrevious;
+  previous.controller.dispose();
+});
+
 it.each(['during the pending notification', 'during resource discovery'])(
   'snapshots per-create values and ignores an error after a settings change %s',
   async (phase) => {

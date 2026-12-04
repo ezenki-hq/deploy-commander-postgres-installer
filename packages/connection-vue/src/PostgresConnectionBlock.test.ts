@@ -107,6 +107,68 @@ it('passes simple settings for a pinned resource', async () => {
   expect(transport.calls.filter((call) => call.request === 'getResource')).toEqual([]);
 });
 
+it('shows prompt inputs inline after request mode changes and creates against the selected resource', async () => {
+  const second = { ...resource, id: 'pg-2', manager: 'owner-2' };
+  const transport = fakeWire([resource, second], []);
+  const view = render(PostgresConnectionBlock, {
+    props: { wire: transport.wire, data: { connectionIds: [] } },
+  });
+  await waitFor(() =>
+    expect((screen.getByLabelText('PostgreSQL resource') as HTMLSelectElement).options.length).toBe(
+      2,
+    ),
+  );
+  fireEvent.change(screen.getByLabelText('PostgreSQL resource'), { target: { value: 'pg-2' } });
+  await waitFor(() =>
+    expect((screen.getByLabelText('PostgreSQL resource') as HTMLSelectElement).value).toBe('pg-2'),
+  );
+  await waitFor(() =>
+    expect((screen.getByLabelText('Connection') as HTMLSelectElement).disabled).toBe(false),
+  );
+  await view.rerender({ wire: transport.wire, data: { connectionIds: [] }, request: 'prompt' });
+
+  const database = await screen.findByLabelText('Database');
+  const username = screen.getByLabelText('Username (optional)');
+  const connectionPicker = screen.getByLabelText('Connection');
+  let create = screen.getByRole('button', {
+    name: 'Create PostgreSQL connection',
+  }) as HTMLButtonElement;
+  expect(database.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(username.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    connectionPicker.compareDocumentPosition(database) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect((screen.getByLabelText('PostgreSQL resource') as HTMLSelectElement).value).toBe('pg-2');
+  expect(create.disabled).toBe(true);
+  await fireEvent.update(database, 'partial');
+  await view.rerender({ wire: transport.wire, data: { connectionIds: [] }, request: 'prompt' });
+  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('partial');
+  await fireEvent.update(screen.getByLabelText('Database'), 'ledger');
+  await fireEvent.update(username, 'ledger_app');
+  create = screen.getByRole('button', {
+    name: 'Create PostgreSQL connection',
+  }) as HTMLButtonElement;
+  expect(create.disabled).toBe(false);
+  fireEvent.click(create);
+  await waitFor(() => expect(transport.wire.startInterface).toHaveBeenCalledOnce());
+  expect(transport.wire.startInterface).toHaveBeenCalledWith(
+    expect.objectContaining({
+      manager: 'owner-2',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-2',
+        scope: 'database',
+        operation: 'create',
+        database: 'ledger',
+        username: 'ledger_app',
+      },
+    }),
+  );
+  await view.rerender({ wire: transport.wire, data: { connectionIds: [] }, request: undefined });
+  expect(screen.queryByLabelText('Database')).toBeNull();
+});
+
 it('does not apply a child response after replacing settings', async () => {
   let resolveChild!: (value: any) => void;
   const childClose = new Promise<any>((resolve) => (resolveChild = resolve));

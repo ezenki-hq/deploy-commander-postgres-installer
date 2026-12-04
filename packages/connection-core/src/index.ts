@@ -223,7 +223,10 @@ export function createPostgresConnectionBlockController(
   let configuredSettings: PostgresConnectionSettings | undefined;
   let settingsKey: string | undefined;
   let settingsRevision = 0;
-  let attempt: { request: PostgresDatabaseRequest | undefined; revision: number } | undefined;
+  let generation = 0;
+  let attempt:
+    | { request: PostgresDatabaseRequest | undefined; revision: number; generation: number }
+    | undefined;
   return {
     configure(configuration: PostgresConnectionBlockConfiguration) {
       configuredSettings = configuration.settings;
@@ -243,8 +246,11 @@ export function createPostgresConnectionBlockController(
       }
       if (!active || activeWire !== configuration.wire || activePin !== configuration.resourceId) {
         active?.dispose();
+        attempt = undefined;
+        generation++;
         activeWire = configuration.wire;
         activePin = configuration.resourceId;
+        const activeGeneration = generation;
         const actions = createPostgresConnectionActions(configuration.wire, {
           resourceId: activePin,
         });
@@ -253,7 +259,8 @@ export function createPostgresConnectionBlockController(
             ...actions,
             async requestConnection(resourceId) {
               const submitted = attempt;
-              if (!submitted) return { kind: 'cancelled' };
+              if (!submitted || submitted.generation !== activeGeneration)
+                return { kind: 'cancelled' };
               try {
                 const result = await actions.requestConnection(resourceId, submitted.request);
                 if (submitted.revision === settingsRevision) return result;
@@ -289,14 +296,16 @@ export function createPostgresConnectionBlockController(
       if (!active || attempt) return Promise.resolve();
       const controller = active;
       const values = request ?? configuredSettings;
-      attempt = {
+      const submitted = {
         request: values
           ? { ...values, ...(values.labels ? { labels: { ...values.labels } } : {}) }
           : undefined,
         revision: settingsRevision,
+        generation,
       };
+      attempt = submitted;
       return Promise.resolve(controller.create()).finally(() => {
-        attempt = undefined;
+        if (attempt === submitted) attempt = undefined;
       });
     },
     delete(id) {
@@ -304,6 +313,8 @@ export function createPostgresConnectionBlockController(
     },
     dispose() {
       active?.dispose();
+      attempt = undefined;
+      generation++;
       active = undefined;
       activeWire = undefined;
       activePin = undefined;
