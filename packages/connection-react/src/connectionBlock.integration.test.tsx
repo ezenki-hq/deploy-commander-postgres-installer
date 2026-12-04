@@ -186,7 +186,7 @@ it('round-trips an exact-login request through React, the owner App, approval, r
   integrated.ownerView()?.unmount();
 });
 
-it('uses operator-configured mode and returns no selection when the owner cancels', async () => {
+it('uses the legacy owner approval request and returns no selection when the owner cancels', async () => {
   const integrated = makeIntegratedWire();
   const onDataChange = vi.fn();
   render(
@@ -203,14 +203,14 @@ it('uses operator-configured mode and returns no selection when the owner cancel
   ).toBeTruthy();
   const request = vi.mocked(integrated.consumerWire.startInterface).mock.calls[0][0];
   expect(request).toMatchObject({
-    metadata: { purpose: 'createConnection', settings: { mode: 'operator-configured' } },
+    metadata: { action: 'create-connection', resource: 'pg-1' },
   });
   await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
   await waitFor(() =>
     expect(integrated.ownerWire.close).toHaveBeenCalledWith({
       manager: 'owner',
-      ok: true,
-      result: { kind: 'cancelled' },
+      ok: false,
+      error: { message: 'PostgreSQL connection approval was rejected', status: 499 },
     }),
   );
   expect(onDataChange).not.toHaveBeenCalled();

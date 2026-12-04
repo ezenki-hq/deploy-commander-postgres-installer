@@ -84,13 +84,22 @@ describe('parseCreateRequest', () => {
 });
 
 describe('parseConnectionBlockRequest', () => {
-  it('defaults to operator-configured access', () => {
+  it('supports an empty connection-block envelope for owner approval compatibility', () => {
     expect(parseConnectionBlockRequest({ purpose: 'createConnection', resourceId: 'r1' })).toEqual({
       action: 'create-connection',
       resourceId: 'r1',
       requestedAccess: null,
       labels: {},
     });
+  });
+  it('rejects the removed operator-configured named mode', () => {
+    expect(() =>
+      parseConnectionBlockRequest({
+        purpose: 'createConnection',
+        resourceId: 'r1',
+        settings: { mode: 'operator-configured' },
+      }),
+    ).toThrowError(expect.objectContaining({ status: 400 }));
   });
   it('parses fixed database and optional exact login', () => {
     expect(

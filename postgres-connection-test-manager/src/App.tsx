@@ -9,14 +9,14 @@ import type {
 } from '@ezenki/deploy-commander-postgres-connection-react';
 
 type Props = { embedded: boolean };
-type Settings = { mode: 'operator-configured' | 'simple'; database: string; username: string };
+type Settings = { mode: 'owner' | 'simple'; database: string; username: string };
 
 export default function App({ embedded }: Props) {
   const [wire, setWire] = useState<Wire>();
-  const [mode, setMode] = useState<Settings['mode']>('operator-configured');
+  const [mode, setMode] = useState<Settings['mode']>('owner');
   const [data, setData] = useState<PostgresConnectionBlockData>({ connectionIds: [] });
   const [settings, setSettings] = useState<Settings>({
-    mode: 'operator-configured',
+    mode: 'owner',
     database: 'connection_block_test',
     username: '',
   });
@@ -50,7 +50,7 @@ export default function App({ embedded }: Props) {
             ...(settings.username.trim() ? { username: settings.username.trim() } : {}),
           }
         : undefined
-      : { mode: 'operator-configured' };
+      : undefined;
 
   return (
     <main className="dcmsdk-installer-shell">
@@ -76,7 +76,7 @@ export default function App({ embedded }: Props) {
                   setForm({ ...form, mode: next });
                 }}
               >
-                <option value="operator-configured">Owner configured</option>
+                <option value="owner">Owner approval</option>
                 <option value="simple">Fixed database</option>
               </select>
               {mode === 'simple' && (
@@ -113,8 +113,7 @@ export default function App({ embedded }: Props) {
         {mode === 'simple' && !requestSettings ? (
           <p role="alert">Enter a database name to request a connection.</p>
         ) : (
-          wire &&
-          requestSettings && (
+          wire && (
             <PostgresConnectionBlock
               wire={wire}
               settings={requestSettings}

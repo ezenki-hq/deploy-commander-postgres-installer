@@ -105,4 +105,60 @@ describe('createPostgresConnectionActions', () => {
       },
     });
   });
+
+  it('uses the documented create request and connection result when settings are omitted', async () => {
+    const connection = {
+      id: 'connection-1',
+      manager: 'consumer-manager',
+      resource: 'owner-postgres',
+      external: false,
+      created_at: 'now',
+      updated_at: 'now',
+      labels: {},
+    };
+    const { wire } = recordingWire({
+      startInterface: vi.fn(async () => ({
+        wire: {} as Wire,
+        close: Promise.resolve({
+          ok: true,
+          result: {
+            connection: {
+              id: connection.id,
+              resource: connection.resource,
+              labels: connection.labels,
+            },
+          },
+        }),
+      })),
+      sendRPC: vi.fn(async ({ request, payload }: { request: string; payload: any }) => {
+        if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+        if (request === 'getResources')
+          return {
+            ok: true,
+            result: {
+              items: [resource('owner-postgres', 'owner-manager')],
+              limit: 50,
+              offset: 0,
+              total: 1,
+            },
+          };
+        if (request === 'getConnections')
+          return {
+            ok: true,
+            result: { items: [connection], limit: 50, offset: 0, total: 1 },
+          };
+        return { ok: false, error: new Error(`unexpected ${request}`) };
+      }),
+    });
+    const actions = createPostgresConnectionActions(wire);
+
+    await expect(actions.requestConnection('owner-postgres')).resolves.toMatchObject({
+      kind: 'created',
+      connection: { id: 'connection-1' },
+    });
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner-manager',
+      metadata: { action: 'create-connection', resource: 'owner-postgres' },
+    });
+  });
 });

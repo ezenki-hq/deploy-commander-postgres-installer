@@ -6,6 +6,6 @@ Package: `@ezenki/deploy-commander-postgres-connection-vue` (Vue `^3.5`, Manager
 <PostgresConnectionBlock :wire="wire" :data="data" @data-change="data = $event" />
 ```
 
-Import `@ezenki/deploy-commander-manager-sdk-vue/styles.css` from the matching SDK package. `data` is controlled `{ connectionIds: string[] }`; `resourceId` pins an owner. Omitted settings use operator-configured approval. Fixed access uses `{ mode: 'simple', database: 'orders', username: 'orders_app' }`; omit username for a generated login. Removing an ID only changes selection.
+Import `@ezenki/deploy-commander-manager-sdk-vue/styles.css` from the matching SDK package. `data` is controlled `{ connectionIds: string[] }`; `resourceId` pins an owner. Omitted settings use the existing owner approval flow through `{ action: 'create-connection', resource }` and receive `{ connection }`. Fixed access uses `{ mode: 'simple', database: 'orders', username: 'orders_app' }`; omit username for a generated login. Removing an ID only changes selection.
 
 Deploy the compatible PostgreSQL owner before using this adapter. Exact roles are reserved as `NOLOGIN`, recover only for the same stamped claim, and reject existing unmanaged roles or claims with a sanitized conflict. The owner passes `USERNAME` and `PASSWORD` as runner secrets and stores both as connection secrets.

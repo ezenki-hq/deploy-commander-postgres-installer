@@ -10,6 +10,6 @@ import { PostgresConnectionBlock } from '@ezenki/deploy-commander-postgres-conne
 <dc-postgres-connection-block [wire]="wire" [data]="data" (dataChange)="data = $event" />
 ```
 
-Import `@ezenki/deploy-commander-manager-sdk-angular/styles.css`. Controlled data is `{ connectionIds: string[] }`; set `resourceId` to pin the owner. Omitted settings use operator-configured approval. Fixed mode uses `{ mode: 'simple', database: 'orders', username: 'orders_app' }`; omit username for a generated login. Removing an ID changes selection only.
+Import `@ezenki/deploy-commander-manager-sdk-angular/styles.css`. Controlled data is `{ connectionIds: string[] }`; set `resourceId` to pin the owner. Omitted settings use the existing owner approval flow through `{ action: 'create-connection', resource }` and receive `{ connection }`. Fixed mode uses `{ mode: 'simple', database: 'orders', username: 'orders_app' }`; omit username for a generated login. Removing an ID changes selection only.
 
 Deploy the compatible owner before consumers. Exact roles are safely reserved `NOLOGIN`, resume only for the same claim, and reject unmanaged roles with a sanitized conflict. Owner runs use `USERNAME` and `PASSWORD` secrets and copy both into the created connection.

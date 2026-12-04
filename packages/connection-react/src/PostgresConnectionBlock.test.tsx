@@ -63,11 +63,7 @@ it('loads, selects and removes a connection without a delete request; cancellati
   expect(transport.value.startInterface).toHaveBeenCalledWith(
     expect.objectContaining({
       manager: 'owner',
-      metadata: {
-        purpose: 'createConnection',
-        resourceId: 'pg-1',
-        settings: { mode: 'operator-configured' },
-      },
+      metadata: { action: 'create-connection', resource: 'pg-1' },
     }),
   );
   expect(onDataChange).not.toHaveBeenCalled();

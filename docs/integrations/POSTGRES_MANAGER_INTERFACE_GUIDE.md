@@ -431,12 +431,13 @@ installer interface `^0.8.1`; adapter peer baselines are React 19, Vue 3.5, Svel
 Angular 21. Import the stylesheet from the matching Manager SDK framework package.
 
 Each block accepts a `Wire`, optional `resourceId`, settings, and controlled `{ connectionIds }`
-data. Omitted settings use `{ mode: "operator-configured" }`, which shows the existing owner
+data. Omit settings to use the documented owner approval contract: send
+`{ action: "create-connection", resource }` and receive `{ connection }`. This opens the existing
 approval choices. `{ mode: "simple", database: "orders" }` asks the owner to provision a fixed
-database and generate a login; add `username: "orders_app"` to request an exact login. The owner
-shows fixed choices read-only for approval and always generates the password. Optional caller
-labels follow the existing PostgreSQL label rules. Set `resourceId` to pin the picker to one
-accessible PostgreSQL resource.
+database and generate a login through the newer connection-block envelope; add
+`username: "orders_app"` to request an exact login. The owner shows fixed choices read-only for
+approval and always generates the password. Optional caller labels follow the existing PostgreSQL
+label rules. Set `resourceId` to pin the picker to one accessible PostgreSQL resource.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A

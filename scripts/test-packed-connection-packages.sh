@@ -42,7 +42,7 @@ import { createApp, h } from 'vue';
 import type { Wire } from '@ezenki/deploy-commander-installer-interface';
 import { PostgresConnectionBlock } from '@ezenki/deploy-commander-postgres-connection-vue';
 import '@ezenki/deploy-commander-manager-sdk-vue/styles.css';
-createApp({render:()=>h(PostgresConnectionBlock,{wire:{} as Wire,data:{connectionIds:[]},onDataChange:()=>{},settings:{mode:'operator-configured'}})}).mount('#app');
+createApp({render:()=>h(PostgresConnectionBlock,{wire:{} as Wire,data:{connectionIds:[]},onDataChange:()=>{},})}).mount('#app');
 TS
       cat >vite.config.ts <<'TS'
 import {defineConfig} from 'vite';import vue from '@vitejs/plugin-vue';export default defineConfig({plugins:[vue()]});

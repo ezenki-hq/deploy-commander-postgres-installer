@@ -48,7 +48,7 @@ function fakeWire() {
   return { wire, calls };
 }
 
-it('renders native pickers and requests operator-configured access on cancellation', async () => {
+it('renders native pickers and requests owner approval on cancellation', async () => {
   const transport = fakeWire();
   const dataChange = vi.fn();
   render(PostgresConnectionBlock, {
@@ -63,11 +63,7 @@ it('renders native pickers and requests operator-configured access on cancellati
   expect(transport.wire.startInterface).toHaveBeenCalledWith(
     expect.objectContaining({
       manager: 'owner',
-      metadata: {
-        purpose: 'createConnection',
-        resourceId: 'pg-1',
-        settings: { mode: 'operator-configured' },
-      },
+      metadata: { action: 'create-connection', resource: 'pg-1' },
     }),
   );
 });

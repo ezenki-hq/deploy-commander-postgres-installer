@@ -183,10 +183,6 @@ export function parseConnectionBlockRequest(value: unknown): ParsedConnectionBlo
   const settings = value.settings;
   const labels = parseLabels(settings.labels);
   validateCreateGroupLabels(labels);
-  if (settings.mode === 'operator-configured') {
-    assertExactKeys(settings, ['mode', 'labels']);
-    return { action: 'create-connection', resourceId, requestedAccess: null, labels };
-  }
   if (settings.mode !== 'simple')
     throw new PostgresRequestError(400, 'Invalid PostgreSQL connection mode');
   assertExactKeys(settings, ['mode', 'database', 'username', 'labels']);

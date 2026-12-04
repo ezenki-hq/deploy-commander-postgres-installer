@@ -11,9 +11,12 @@ import type {
   ConnectionSummary,
 } from '@ezenki/deploy-commander-manager-sdk-core';
 
-export type PostgresConnectionSettings =
-  | { mode: 'simple'; database: string; username?: string; labels?: Record<string, string> }
-  | { mode: 'operator-configured'; labels?: Record<string, string> };
+export type PostgresConnectionSettings = {
+  mode: 'simple';
+  database: string;
+  username?: string;
+  labels?: Record<string, string>;
+};
 export type PostgresConnectionOptions = {
   resourceId?: string;
   settings?: PostgresConnectionSettings;
@@ -122,14 +125,10 @@ export function createPostgresConnectionActions(
       const manager = await currentManager();
       if (resource.manager === manager)
         throw new Error('Cannot request a connection to a resource owned by this manager');
-      const child = await wire.startInterface({
-        manager: resource.manager,
-        metadata: {
-          purpose: 'createConnection',
-          resourceId,
-          settings: options.settings ?? { mode: 'operator-configured' },
-        },
-      });
+      const metadata = options.settings
+        ? { purpose: 'createConnection', resourceId, settings: options.settings }
+        : { action: 'create-connection', resource: resourceId };
+      const child = await wire.startInterface({ manager: resource.manager, metadata });
       const response = await child.close;
       if (!response.ok)
         throw new Error(response.error?.message ?? 'PostgreSQL connection request failed');
@@ -137,12 +136,19 @@ export function createPostgresConnectionActions(
         kind?: string;
         resourceId?: string;
         connectionId?: string;
+        connection?: ConnectionSummary;
       };
       if (result.kind === 'cancelled') return { kind: 'cancelled' as const };
-      if (result.kind !== 'created' || result.resourceId !== resourceId || !result.connectionId)
-        throw new Error('PostgreSQL manager returned an invalid connection');
+      const connectionId = options.settings
+        ? result.kind === 'created' && result.resourceId === resourceId
+          ? result.connectionId
+          : undefined
+        : result.connection?.resource === resourceId
+          ? result.connection.id
+          : undefined;
+      if (!connectionId) throw new Error('PostgreSQL manager returned an invalid connection');
       const connections = await allConnections(resourceId, manager);
-      const connection = connections.find((item) => item.id === result.connectionId);
+      const connection = connections.find((item) => item.id === connectionId);
       if (!connection) throw new Error('Created PostgreSQL connection is not authorized');
       return { kind: 'created' as const, connection, connections };
     },

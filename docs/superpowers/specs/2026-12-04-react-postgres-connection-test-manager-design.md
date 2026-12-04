@@ -9,7 +9,7 @@ A single test screen can switch request modes while retaining the selected conne
 ## Manager behavior
 
 - Use a private React and TypeScript app in `packages/postgres-connection-test-manager`. Use the React Manager SDK `ConfigurationSection` and packaged stylesheet for the request settings and layout. Use the installer interface to create one wire for the embedded manager and dispose of it on unmount. A direct browser visit explains where to open the interface.
-- Start in operator-configured mode, where the PostgreSQL owner collects the provisioning choices. Fixed mode supplies a database and optionally a username. Start with `connection_block_test` as the fixed database and leave the username blank for owner generation. Prevent fixed requests with a blank database.
+- Start with owner approval, using the documented legacy create request so the PostgreSQL owner collects the provisioning choices. Fixed mode supplies a database and optionally a username. Start with `connection_block_test` as the fixed database and leave the username blank for owner generation. Prevent fixed requests with a blank database.
 - Import `PostgresConnectionBlock` directly from `packages/connection-react/src`. Resolve its shared connection core from the local folder in both the TypeScript and Vite configurations so a clean checkout can run without prebuilding or fetching either connection block package. Exercise discovery, selection, creation and cancellation through the owner, and removal from the test manager's selection. Display the selected ID and retain it in memory for the current session.
 
 ## Publish and format

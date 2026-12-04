@@ -76,7 +76,7 @@ it('renders native selection and invokes the owner with simple settings', async 
   );
 });
 
-it('supports operator-configured mode when settings are omitted', async () => {
+it('uses the legacy owner approval request when settings are omitted', async () => {
   const transport = fakeWire();
   render(PostgresConnectionBlock, {
     props: { wire: transport.wire, data: { connectionIds: [] }, onDataChange: vi.fn() },
@@ -86,7 +86,7 @@ it('supports operator-configured mode when settings are omitted', async () => {
   await waitFor(() => expect(transport.wire.startInterface).toHaveBeenCalledOnce());
   expect(transport.wire.startInterface).toHaveBeenCalledWith(
     expect.objectContaining({
-      metadata: expect.objectContaining({ settings: { mode: 'operator-configured' } }),
+      metadata: { action: 'create-connection', resource: 'pg-1' },
     }),
   );
 });

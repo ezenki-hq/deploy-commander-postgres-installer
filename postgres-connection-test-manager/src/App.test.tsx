@@ -26,7 +26,7 @@ it('explains that the manager must be opened in Deploy Commander when visited di
   expect(createWire).not.toHaveBeenCalled();
 });
 
-it('opens the owner with operator-configured settings and closes the wire on unmount', async () => {
+it('opens the owner with the legacy approval request and closes the wire on unmount', async () => {
   sendRPC.mockImplementation(async ({ request }) => {
     if (request === 'getManager') return { ok: true, result: 'consumer' };
     if (request === 'getResources')
@@ -63,11 +63,7 @@ it('opens the owner with operator-configured settings and closes the wire on unm
   await waitFor(() =>
     expect(startInterface).toHaveBeenCalledWith({
       manager: 'owner',
-      metadata: {
-        purpose: 'createConnection',
-        resourceId: 'pg-1',
-        settings: { mode: 'operator-configured' },
-      },
+      metadata: { action: 'create-connection', resource: 'pg-1' },
     }),
   );
   view.unmount();
@@ -183,7 +179,16 @@ it('shows a created connection and removes it from selection without deleting it
     return {
       close: Promise.resolve({
         ok: true,
-        result: { kind: 'created', resourceId: 'pg-1', connectionId: 'connection-1' },
+        result: {
+          connection: {
+            id: 'connection-1',
+            resource: 'pg-1',
+            external: false,
+            created_at: 'now',
+            updated_at: 'now',
+            labels: {},
+          },
+        },
       }),
     };
   });
