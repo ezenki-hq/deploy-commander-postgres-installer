@@ -1,6 +1,7 @@
 import type { RPC, RPCCaller } from '@ezenki/deploy-commander-installer-interface';
 import {
   databaseOwnerRole as defaultDatabaseOwnerRole,
+  exactLoginIdentity,
   generateLoginCredentials as defaultGenerateLoginCredentials,
   type LoginCredentials,
 } from '../domain/credentials';
@@ -29,6 +30,7 @@ export type CreateApprovalContext = {
   requestedAccess: AccessRequest | null;
   callerLabels: Record<string, string>;
   databaseNames: string[];
+  requestedUsername?: string;
 };
 
 export type CreateApprovalDecision = { allowed: false } | { allowed: true; access: AccessRequest };
@@ -37,6 +39,7 @@ export type CreateConnectionRequest = {
   currentManagerId: string;
   callingManagerId: string;
   metadata: ParsedCreateRequest;
+  requestedUsername?: string;
 };
 
 export type CreateConnectionDeps = {
@@ -94,6 +97,8 @@ function runFailure(error: RunFailedError): PostgresRequestError {
       409,
       'The PostgreSQL database already exists outside manager ownership',
     );
+  if (error.marker === 'role-collision')
+    return new PostgresRequestError(409, 'The requested PostgreSQL login name is already in use');
   if (error.marker === 'postgres-unavailable')
     return new PostgresRequestError(500, 'PostgreSQL is installed but unavailable');
   return new PostgresRequestError(500, 'PostgreSQL connection creation failed');
@@ -142,6 +147,7 @@ export async function createPostgresConnection(
     requestedAccess: request.metadata.requestedAccess,
     callerLabels: request.metadata.labels,
     databaseNames,
+    requestedUsername: request.requestedUsername ?? request.metadata.requestedUsername,
   });
   if (!decision.allowed)
     throw new PostgresRequestError(499, 'PostgreSQL connection approval was rejected');
@@ -156,12 +162,26 @@ export async function createPostgresConnection(
   const origin = selectOrigin(access, peers);
   const expectedLabels = request.metadata.labels;
   const groupId = expectedLabels.custom_deployer_group_id;
+  const requestedUsername = request.requestedUsername ?? request.metadata.requestedUsername;
+  const exactLogin = requestedUsername
+    ? await exactLoginIdentity(
+        {
+          callerId: request.callingManagerId,
+          resourceId: refreshed.installation.resource.id,
+          groupId,
+          access,
+        },
+        requestedUsername,
+        expectedLabels,
+      )
+    : undefined;
   const lookup = findCompatibleConnection(peers, {
     managerId: request.callingManagerId,
     resourceId: refreshed.installation.resource.id,
     access,
     labels: expectedLabels,
     groupId,
+    loginFingerprint: exactLogin?.fingerprint,
   });
   if (lookup.kind === 'match') return connectionResult(lookup.connection);
   if (
@@ -188,6 +208,7 @@ export async function createPostgresConnection(
     groupId,
     access,
   });
+  if (requestedUsername) login.username = requestedUsername;
   const databaseOwner =
     access.scope === 'database'
       ? await (deps.databaseOwnerRole ?? defaultDatabaseOwnerRole)(
@@ -202,6 +223,7 @@ export async function createPostgresConnection(
     origin,
     databaseOwner,
     callerLabels: expectedLabels,
+    exactLogin,
   });
 
   try {
@@ -234,6 +256,7 @@ export async function createPostgresConnection(
       access,
       labels: expectedLabels,
       groupId,
+      loginFingerprint: exactLogin?.fingerprint,
     });
     if (result.kind === 'match') return connectionResult(result.connection);
     if (result.kind === 'conflict')

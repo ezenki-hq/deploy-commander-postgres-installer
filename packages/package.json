@@ -1,0 +1,15 @@
+{
+  "name": "@ezenki/postgres-connection-packages",
+  "private": true,
+  "workspaces": [
+    "connection-core",
+    "connection-react",
+    "connection-vue",
+    "connection-svelte",
+    "connection-angular"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

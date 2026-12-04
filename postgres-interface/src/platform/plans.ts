@@ -2,6 +2,8 @@ import { connectionLabels, type DatabaseOrigin, type DeletionEffect } from '../d
 import type { AccessRequest } from '../domain/requests';
 import type { PostgresConnection } from './connections';
 import type { PostgresInstallation } from './resources';
+import { EXACT_DATABASE_PROVISION_SCRIPT } from './exactDatabaseProvision';
+export { EXACT_DATABASE_PROVISION_SCRIPT } from './exactDatabaseProvision';
 
 export const RUNNER_IMAGE = 'ezenki/deploy-commander-runner:latest';
 export const POSTGRES_IMAGE = 'postgres:15';
@@ -112,6 +114,7 @@ log "POSTGRES_MANAGER: granting database access"
 PGDATABASE="$TARGET_DATABASE" psql -X --quiet --set=ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' || fail "postgres-grants-failed" 43
 \getenv target_database TARGET_DATABASE
 \getenv target_username TARGET_USERNAME
+SELECT pg_advisory_lock(hashtextextended('dc-postgres-database-v1:' || :'target_database', 0));
 SELECT format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO %I', :'target_database', :'target_username')
 \gexec
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -284,19 +287,27 @@ function loginEnvironment(database: string, databaseOwner?: string): Record<stri
   };
 }
 
-function accessScript(access: AccessRequest): string {
+function accessScript(access: AccessRequest, exactLogin = false): string {
   if (access.scope === 'database')
-    return access.operation === 'create' ? DATABASE_PROVISION_SCRIPT : EXISTING_DATABASE_SCRIPT;
+    return access.operation === 'create'
+      ? exactLogin
+        ? EXACT_DATABASE_PROVISION_SCRIPT
+        : DATABASE_PROVISION_SCRIPT
+      : EXISTING_DATABASE_SCRIPT;
   return access.superuser ? SUPERUSER_SCRIPT : CONSTRAINED_FULL_SCRIPT;
 }
 
-function connectionMetadata(access: AccessRequest): Record<string, unknown> {
+function connectionMetadata(
+  access: AccessRequest,
+  loginFingerprint?: string,
+): Record<string, unknown> {
   return {
     host: 'postgres',
     port: 5432,
     database: access.scope === 'database' ? access.database : 'postgres',
     secret_keys: ['USERNAME', 'PASSWORD'],
     access,
+    ...(loginFingerprint ? { login_fingerprint: loginFingerprint } : {}),
   };
 }
 
@@ -350,6 +361,7 @@ export function buildProvisionPlan(input: {
   origin?: DatabaseOrigin;
   databaseOwner?: string;
   callerLabels: Record<string, string>;
+  exactLogin?: { fingerprint: string; claimKey: string; reservation: string };
 }): RunnerMetadata {
   const database = input.access.scope === 'database' ? input.access.database : 'postgres';
   if (input.access.scope === 'database' && !input.databaseOwner)
@@ -360,8 +372,13 @@ export function buildProvisionPlan(input: {
     services: {
       'postgres-admin': adminService(
         input.installation,
-        loginEnvironment(database, input.databaseOwner),
-        accessScript(input.access),
+        {
+          ...loginEnvironment(database, input.databaseOwner),
+          ...(input.exactLogin
+            ? { CLAIM_KEY: input.exactLogin.claimKey, RESERVATION: input.exactLogin.reservation }
+            : {}),
+        },
+        accessScript(input.access, !!input.exactLogin),
       ),
     },
     connections: {
@@ -370,7 +387,7 @@ export function buildProvisionPlan(input: {
           name: 'postgres-connection',
           manager: input.callerId,
           resource: { id: input.installation.resource.id },
-          metadata: connectionMetadata(input.access),
+          metadata: connectionMetadata(input.access, input.exactLogin?.fingerprint),
           labels,
           secrets: ['USERNAME', 'PASSWORD'],
         },

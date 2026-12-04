@@ -1,0 +1,38 @@
+{
+  "name": "@ezenki/deploy-commander-postgres-connection-vue",
+  "version": "0.1.0",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && vite build && vue-tsc --declaration --emitDeclarationOnly --outDir dist/types",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ezenki/deploy-commander-postgres-connection-core": "0.1.0"
+  },
+  "peerDependencies": {
+    "@ezenki/deploy-commander-installer-interface": "^0.8.1",
+    "@ezenki/deploy-commander-manager-sdk-core": "^1.0.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@testing-library/vue": "^8.1.0",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "jsdom": "^26.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "^5.0.1",
+    "vue": "^3.5.0",
+    "vue-tsc": "^2.2.12"
+  }
+}

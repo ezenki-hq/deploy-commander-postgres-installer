@@ -2,6 +2,7 @@ import type { RPC } from '@ezenki/deploy-commander-installer-interface';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresRequestError } from '../domain/errors';
 import type { LoginCredentials } from '../domain/credentials';
+import { exactLoginIdentity } from '../domain/credentials';
 import type { AccessRequest } from '../domain/requests';
 import type { PostgresConnection } from '../platform/connections';
 import { RunFailedError } from '../platform/runTracker';
@@ -156,6 +157,31 @@ describe('createPostgresConnection', () => {
     expect(deps.runTracker.startAndWait).not.toHaveBeenCalled();
   });
 
+  it('reuses an approved exact-login record only when its full fingerprint matches', async () => {
+    const exactRequest = { ...request, requestedUsername: 'orders_app' };
+    const fingerprint = await exactLoginIdentity(
+      {
+        callerId: 'consumer-1',
+        resourceId: 'resource-1',
+        access: request.metadata.requestedAccess,
+      },
+      'orders_app',
+      request.metadata.labels,
+    );
+    const existing = connection('connection-exact');
+    existing.loginFingerprint = fingerprint.fingerprint;
+    existing.metadata = { ...existing.metadata, login_fingerprint: fingerprint.fingerprint };
+    const { deps, caller } = createDeps();
+    caller.getConnections = vi
+      .fn()
+      .mockResolvedValue({ items: [existing.item], limit: 50, offset: 0, total: 1 });
+    caller.getConnection = vi.fn().mockResolvedValue(details(existing));
+    await expect(createPostgresConnection(deps, exactRequest)).resolves.toEqual({
+      connection: existing.item,
+    });
+    expect(deps.runTracker.startAndWait).not.toHaveBeenCalled();
+  });
+
   it('rejects a missing or mismatched requested resource before approval', async () => {
     const missing = createDeps();
     missing.caller.getResource = vi.fn().mockRejectedValue(new Error('not found'));
@@ -244,6 +270,28 @@ describe('createPostgresConnection', () => {
       expect.any(Function),
       expect.any(AbortSignal),
     );
+  });
+
+  it('passes an exact login only through secrets and maps role collisions safely', async () => {
+    const exactRequest = { ...request, requestedUsername: 'orders_app' };
+    const { deps } = createDeps({
+      runTracker: {
+        startAndWait: vi.fn().mockRejectedValue(new RunFailedError('run-1', 'role-collision')),
+        dispose: vi.fn(),
+      },
+    });
+    await expect(createPostgresConnection(deps, exactRequest)).rejects.toMatchObject({
+      status: 409,
+      message: 'The requested PostgreSQL login name is already in use',
+    });
+    const start = vi.mocked(deps.runTracker.startAndWait).mock.calls[0][0];
+    expect(start.secrets).toMatchObject({ USERNAME: 'orders_app', PASSWORD: 'new-secret' });
+    const plan = JSON.stringify(start.metadata);
+    expect(plan).not.toContain('orders_app');
+    expect(plan).toContain('login_fingerprint');
+    expect(plan).toContain('CLAIM_KEY');
+    expect(plan).toContain('RESERVATION');
+    expect(start.metadata).toMatchObject({ values_version: 1 });
   });
 
   it('creates a distinct group-scoped login when another group has the same access', async () => {

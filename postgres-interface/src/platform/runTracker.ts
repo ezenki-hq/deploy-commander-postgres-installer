@@ -24,7 +24,12 @@ export interface RunEventSource {
 export class RunFailedError extends Error {
   constructor(
     readonly runId: string,
-    readonly marker: 'database-not-found' | 'database-collision' | 'postgres-unavailable' | null,
+    readonly marker:
+      | 'database-not-found'
+      | 'database-collision'
+      | 'role-collision'
+      | 'postgres-unavailable'
+      | null,
   ) {
     super('PostgreSQL operation failed');
     this.name = 'RunFailedError';
@@ -40,7 +45,7 @@ export interface RunTracker {
   dispose(): void;
 }
 
-const STATUS_CHECK_MS = 3_000;
+const STATUS_CHECK_MS = 5 * 60 * 1_000;
 
 function abortError(): Error {
   const error = new Error('PostgreSQL operation aborted');
@@ -61,10 +66,11 @@ function runStatus(value: unknown): number {
 
 function markerFrom(
   message: unknown,
-): 'database-not-found' | 'database-collision' | 'postgres-unavailable' | null {
+): 'database-not-found' | 'database-collision' | 'role-collision' | 'postgres-unavailable' | null {
   if (typeof message !== 'string') return null;
   if (message.includes('POSTGRES_MANAGER_ERROR: database-not-found')) return 'database-not-found';
   if (message.includes('POSTGRES_MANAGER_ERROR: database-collision')) return 'database-collision';
+  if (message.includes('POSTGRES_MANAGER_ERROR: role-collision')) return 'role-collision';
   if (message.includes('POSTGRES_MANAGER_ERROR: postgres-unavailable'))
     return 'postgres-unavailable';
   return null;
@@ -83,8 +89,12 @@ export function createRunTracker(caller: RPCCaller, source: RunEventSource): Run
       let settled = false;
       let runId: string | null = null;
       let eventRunId: string | null = null;
-      let marker: 'database-not-found' | 'database-collision' | 'postgres-unavailable' | null =
-        null;
+      let marker:
+        | 'database-not-found'
+        | 'database-collision'
+        | 'role-collision'
+        | 'postgres-unavailable'
+        | null = null;
       let phase: 'queued' | 'running' | 'failed' = 'queued';
       let lastEvent: { phase?: string; message?: string } | undefined;
       let statusCheckInFlight = false;

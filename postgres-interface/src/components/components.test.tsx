@@ -41,6 +41,24 @@ it('keeps a fixed access proposal read-only', () => {
   expect(screen.queryByRole('textbox', { name: /database/i })).not.toBeInTheDocument();
 });
 
+it('shows the fixed database and exact login choice on the approval screen', () => {
+  render(
+    <CreateConnectionDialog
+      context={{
+        callingManagerId: 'consumer-1',
+        requestedAccess: { scope: 'database', operation: 'create', database: 'orders' },
+        requestedUsername: 'orders_app',
+        callerLabels: {},
+        databaseNames: [],
+      }}
+      onDecision={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/create database orders/i)).toBeVisible();
+  expect(screen.getByText('orders_app')).toBeVisible();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+
 it('shows the database action before its matching name field and preserves each name', async () => {
   const onDecision = vi.fn();
   const user = userEvent.setup();

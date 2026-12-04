@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseCreateRequest,
+  parseConnectionBlockRequest,
   parseDeleteRequest,
   parseLinkRequest,
   parseUnlinkRequest,
@@ -80,6 +81,41 @@ describe('parseCreateRequest', () => {
       expect.objectContaining({ status: 400 }),
     );
   });
+});
+
+describe('parseConnectionBlockRequest', () => {
+  it('defaults to operator-configured access', () => {
+    expect(parseConnectionBlockRequest({ purpose: 'createConnection', resourceId: 'r1' })).toEqual({
+      action: 'create-connection',
+      resourceId: 'r1',
+      requestedAccess: null,
+      labels: {},
+    });
+  });
+  it('parses fixed database and optional exact login', () => {
+    expect(
+      parseConnectionBlockRequest({
+        purpose: 'createConnection',
+        resourceId: 'r1',
+        settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+      }),
+    ).toMatchObject({
+      requestedAccess: { scope: 'database', operation: 'create', database: 'orders' },
+      requestedUsername: 'orders_app',
+    });
+  });
+  it.each(['', 'postgres', 'pg_agent', 'dc_user_1', 'dc_admin_1', 'dc_db_1', 'a'.repeat(64)])(
+    'rejects protected username %s',
+    (username) => {
+      expect(() =>
+        parseConnectionBlockRequest({
+          purpose: 'createConnection',
+          resourceId: 'r1',
+          settings: { mode: 'simple', database: 'orders', username },
+        }),
+      ).toThrowError(expect.objectContaining({ status: 400 }));
+    },
+  );
 });
 
 describe('parseLinkRequest', () => {

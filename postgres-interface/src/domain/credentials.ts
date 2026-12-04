@@ -17,6 +17,8 @@ export type LoginIdentity = {
   access: AccessRequest;
 };
 
+export type ExactLoginIdentity = { fingerprint: string; claimKey: string; reservation: string };
+
 function randomHex(byteLength: number): string {
   const bytes = new Uint8Array(byteLength);
   globalThis.crypto.getRandomValues(bytes);
@@ -33,14 +35,14 @@ function canonicalIdentity(parts: string[]): Uint8Array {
   return new TextEncoder().encode(parts.map((part) => `${part.length}:${part}`).join('|'));
 }
 
-async function identityDigest(parts: string[]): Promise<string> {
+async function identityDigest(parts: string[], bytesToKeep = 16): Promise<string> {
   const bytes = canonicalIdentity(parts);
   const input = bytes.buffer.slice(
     bytes.byteOffset,
     bytes.byteOffset + bytes.byteLength,
   ) as ArrayBuffer;
   const digest = await globalThis.crypto.subtle.digest('SHA-256', input);
-  return Array.from(new Uint8Array(digest).slice(0, 16), (value) =>
+  return Array.from(new Uint8Array(digest).slice(0, bytesToKeep), (value) =>
     value.toString(16).padStart(2, '0'),
   ).join('');
 }
@@ -64,4 +66,26 @@ export async function generateLoginCredentials(identity: LoginIdentity): Promise
 
 export async function databaseOwnerRole(resourceId: string, database: string): Promise<string> {
   return `dc_db_${await identityDigest([resourceId, database])}`;
+}
+
+export async function exactLoginIdentity(
+  identity: LoginIdentity,
+  username: string,
+  labels: Readonly<Record<string, string>>,
+): Promise<ExactLoginIdentity> {
+  const access = accessIdentity(identity.access);
+  const group = identity.groupId ?? '';
+  const claimKey = await identityDigest(
+    ['postgres-exact-claim-v1', identity.resourceId, identity.callerId, access, group],
+    32,
+  );
+  const fingerprint = await identityDigest(['postgres-exact-login-v1', claimKey, username], 32);
+  const labelIdentity = Object.entries(labels)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .flatMap(([key, value]) => [key, value]);
+  const reservation = await identityDigest(
+    ['postgres-exact-reservation-v1', fingerprint, ...labelIdentity],
+    32,
+  );
+  return { fingerprint, claimKey, reservation };
 }

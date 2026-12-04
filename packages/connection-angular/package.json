@@ -1,0 +1,39 @@
+{
+  "name": "@ezenki/deploy-commander-postgres-connection-angular",
+  "version": "0.1.0",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && ng-packagr -p ng-package.json",
+    "test": "ngc -p tsconfig.test.json && vitest run"
+  },
+  "dependencies": {
+    "@ezenki/deploy-commander-postgres-connection-core": "0.1.0"
+  },
+  "peerDependencies": {
+    "@angular/common": "^21.0.0",
+    "@angular/core": "^21.0.0",
+    "@ezenki/deploy-commander-installer-interface": "^0.8.1",
+    "@ezenki/deploy-commander-manager-sdk-core": "^1.0.0"
+  },
+  "devDependencies": {
+    "@angular/compiler": "^21.0.0",
+    "@angular/compiler-cli": "^21.0.0",
+    "@angular/platform-browser-dynamic": "^21.0.0",
+    "jsdom": "^26.0.0",
+    "ng-packagr": "^21.0.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.1",
+    "zone.js": "^0.16.0"
+  },
+  "types": "./dist/types/ezenki-deploy-commander-postgres-connection-angular.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/ezenki-deploy-commander-postgres-connection-angular.d.ts",
+      "default": "./dist/fesm2022/ezenki-deploy-commander-postgres-connection-angular.mjs"
+    }
+  }
+}

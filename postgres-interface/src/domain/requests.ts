@@ -18,7 +18,10 @@ export type ParsedCreateRequest = {
   resourceId: string;
   requestedAccess: AccessRequest | null;
   labels: Record<string, string>;
+  requestedUsername?: string;
 };
+
+export type ParsedConnectionBlockRequest = ParsedCreateRequest;
 
 export type ParsedLinkRequest = {
   action: 'link-connection';
@@ -164,6 +167,52 @@ export function parseCreateRequest(value: unknown): ParsedCreateRequest {
   }
 
   throw new PostgresRequestError(400, 'Invalid PostgreSQL access request');
+}
+
+const INTERNAL_ROLE_PREFIXES = ['pg_', 'dc_admin_', 'dc_db_', 'dc_user_'] as const;
+
+export function parseConnectionBlockRequest(value: unknown): ParsedConnectionBlockRequest {
+  assertRecord(value, 'PostgreSQL connection request must be an object');
+  assertExactKeys(value, ['purpose', 'resourceId', 'settings']);
+  if (value.purpose !== 'createConnection')
+    throw new PostgresRequestError(400, 'Unsupported PostgreSQL connection request');
+  const resourceId = parseRequiredId(value.resourceId, 'A PostgreSQL resource is required');
+  if (value.settings === undefined)
+    return { action: 'create-connection', resourceId, requestedAccess: null, labels: {} };
+  assertRecord(value.settings, 'PostgreSQL connection settings must be an object');
+  const settings = value.settings;
+  const labels = parseLabels(settings.labels);
+  validateCreateGroupLabels(labels);
+  if (settings.mode === 'operator-configured') {
+    assertExactKeys(settings, ['mode', 'labels']);
+    return { action: 'create-connection', resourceId, requestedAccess: null, labels };
+  }
+  if (settings.mode !== 'simple')
+    throw new PostgresRequestError(400, 'Invalid PostgreSQL connection mode');
+  assertExactKeys(settings, ['mode', 'database', 'username', 'labels']);
+  const database = parseDatabase(settings.database);
+  let requestedUsername: string | undefined;
+  if (settings.username !== undefined) {
+    const username = settings.username;
+    if (
+      typeof username !== 'string' ||
+      username.trim() !== username ||
+      username.length === 0 ||
+      new TextEncoder().encode(username).byteLength > 63 ||
+      username.includes('\0') ||
+      username.toLowerCase() === 'postgres' ||
+      INTERNAL_ROLE_PREFIXES.some((prefix) => username.toLowerCase().startsWith(prefix))
+    )
+      throw new PostgresRequestError(400, 'Invalid PostgreSQL login name');
+    requestedUsername = username;
+  }
+  return {
+    action: 'create-connection',
+    resourceId,
+    requestedAccess: { scope: 'database', operation: 'create', database },
+    requestedUsername,
+    labels,
+  };
 }
 
 export function parseLinkRequest(value: unknown): ParsedLinkRequest {

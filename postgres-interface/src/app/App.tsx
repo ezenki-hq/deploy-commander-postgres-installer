@@ -9,6 +9,7 @@ import { TeardownDialog } from '../components/TeardownDialog';
 import { ActionButton } from '../components/ActionButton';
 import {
   parseCreateRequest,
+  parseConnectionBlockRequest,
   parseDeleteRequest,
   parseLinkRequest,
   parseUnlinkRequest,
@@ -248,9 +249,15 @@ export default function App({
     const callingManagerId = boot.callingManagerId;
     const run = async () => {
       try {
-        const metadata = boot.metadata as Record<string, unknown>;
-        if (metadata.action === 'create-connection') {
-          const parsed = parseCreateRequest(metadata);
+        const metadata = boot.metadata;
+        if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))
+          throw new PostgresRequestError(400, 'Invalid PostgreSQL manager request');
+        const request = metadata as Record<string, unknown>;
+        if (request.action === 'create-connection' || request.purpose === 'createConnection') {
+          const isConnectionBlock = request.purpose === 'createConnection';
+          const parsed = isConnectionBlock
+            ? parseConnectionBlockRequest(request)
+            : parseCreateRequest(request);
           const deps: CreateConnectionDeps = {
             caller: client.caller,
             runTracker: tracker,
@@ -267,10 +274,21 @@ export default function App({
             currentManagerId: boot.managerId,
             callingManagerId,
             metadata: parsed,
+            requestedUsername: parsed.requestedUsername,
           });
-          client.wire.close({ manager: boot.managerId, ok: true, result });
-        } else if (metadata.action === 'delete-connection') {
-          const parsed = parseDeleteRequest(metadata);
+          client.wire.close({
+            manager: boot.managerId,
+            ok: true,
+            result: isConnectionBlock
+              ? {
+                  kind: 'created',
+                  resourceId: parsed.resourceId,
+                  connectionId: result.connection.id,
+                }
+              : result,
+          });
+        } else if (request.action === 'delete-connection') {
+          const parsed = parseDeleteRequest(request);
           const deps: DeleteConnectionDeps = {
             caller: client.caller,
             runTracker: tracker,
@@ -289,18 +307,18 @@ export default function App({
             metadata: parsed,
           });
           client.wire.close({ manager: boot.managerId, ok: true, result });
-        } else if (metadata.action === 'link-connection') {
+        } else if (request.action === 'link-connection') {
           const result = await appServices.linkConnection(
             client.caller,
             boot.managerId,
-            parseLinkRequest(metadata),
+            parseLinkRequest(request),
           );
           client.wire.close({ manager: boot.managerId, ok: true, result });
-        } else if (metadata.action === 'unlink-connection') {
+        } else if (request.action === 'unlink-connection') {
           const result = await appServices.unlinkConnection(
             client.caller,
             boot.managerId,
-            parseUnlinkRequest(metadata),
+            parseUnlinkRequest(request),
           );
           client.wire.close({ manager: boot.managerId, ok: true, result });
         } else {
@@ -314,7 +332,24 @@ export default function App({
           status,
           message,
         });
-        if (status === 499) closeFailure(status, message);
+        if (status === 499) {
+          const metadata = boot.metadata;
+          const isConnectionBlock =
+            typeof metadata === 'object' &&
+            metadata !== null &&
+            !Array.isArray(metadata) &&
+            (metadata as Record<string, unknown>).purpose === 'createConnection';
+          if (isConnectionBlock) {
+            if (!childClosed.current) {
+              childClosed.current = true;
+              client.wire.close({
+                manager: boot.managerId,
+                ok: true,
+                result: { kind: 'cancelled' },
+              });
+            }
+          } else closeFailure(status, message);
+        }
       }
     };
     void run();

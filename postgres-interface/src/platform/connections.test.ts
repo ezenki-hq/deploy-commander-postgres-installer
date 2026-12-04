@@ -181,4 +181,25 @@ describe('readPostgresConnection', () => {
     });
     await expect(readPostgresConnection(caller, connection)).rejects.toMatchObject({ status: 409 });
   });
+
+  it('rejects malformed exact-login fingerprints while allowing absent generated-login fingerprints', async () => {
+    const connection = item('connection-1');
+    const persisted = details(connection);
+    const caller = fakeCaller({
+      getConnection: vi.fn().mockResolvedValue({
+        ...persisted,
+        config: {
+          ...persisted.config,
+          metadata: { ...persisted.config.metadata, login_fingerprint: 'short' },
+        },
+      }),
+    });
+    await expect(readPostgresConnection(caller, connection)).rejects.toMatchObject({ status: 409 });
+    const generatedCaller = fakeCaller({
+      getConnection: vi.fn().mockResolvedValue(persisted),
+      getSecretKeys: vi.fn().mockResolvedValue([{ key: 'USERNAME' }, { key: 'PASSWORD' }]),
+    });
+    const generated = await readPostgresConnection(generatedCaller, connection);
+    expect(generated.loginFingerprint).toBeUndefined();
+  });
 });

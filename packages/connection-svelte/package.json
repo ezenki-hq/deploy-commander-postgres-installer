@@ -1,0 +1,40 @@
+{
+  "name": "@ezenki/deploy-commander-postgres-connection-svelte",
+  "version": "0.1.0",
+  "type": "module",
+  "svelte": "./dist/index.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "svelte": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && vite build && tsc --emitDeclarationOnly --outDir dist/types && cp src/PostgresConnectionBlock.svelte dist/types/PostgresConnectionBlock.svelte && svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ezenki/deploy-commander-postgres-connection-core": "0.1.0"
+  },
+  "peerDependencies": {
+    "@ezenki/deploy-commander-installer-interface": "^0.8.1",
+    "@ezenki/deploy-commander-manager-sdk-core": "^1.0.0",
+    "svelte": ">=5.20.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@testing-library/svelte": "^5.2.0",
+    "jsdom": "^26.0.0",
+    "svelte": "^5.20.0",
+    "svelte-check": "^4.2.1",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "^5.0.1"
+  }
+}

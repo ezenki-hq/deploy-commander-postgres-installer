@@ -422,3 +422,32 @@ update.
 - Set both group labels for group-created connections; link imported connections with origin
   `imported`.
 - Derive durable state from the current resource and connection records.
+
+## Standalone PostgreSQL connection packages
+
+Consuming managers can install `@ezenki/deploy-commander-postgres-connection-core` with exactly
+one of the React, Vue, Svelte, or Angular adapters. The core uses Manager SDK `^1.0.0` and
+installer interface `^0.8.1`; adapter peer baselines are React 19, Vue 3.5, Svelte 5.20+, and
+Angular 21. Import the stylesheet from the matching Manager SDK framework package.
+
+Each block accepts a `Wire`, optional `resourceId`, settings, and controlled `{ connectionIds }`
+data. Omitted settings use `{ mode: "operator-configured" }`, which shows the existing owner
+approval choices. `{ mode: "simple", database: "orders" }` asks the owner to provision a fixed
+database and generate a login; add `username: "orders_app"` to request an exact login. The owner
+shows fixed choices read-only for approval and always generates the password. Optional caller
+labels follow the existing PostgreSQL label rules. Set `resourceId` to pin the picker to one
+accessible PostgreSQL resource.
+
+After creation the block validates the child manager, resource ID, and fresh caller-scoped
+connection list before changing controlled IDs. Removing an ID only changes selection. A
+downstream runner should resolve credentials with connection-scoped references such as
+`[[secret:connection:<id>:USERNAME]]` and `[[secret:connection:<id>:PASSWORD]]`; do not copy
+values into metadata, labels, or runner-plan strings.
+
+Exact login names are reserved under PostgreSQL-wide advisory locks. An unmanaged existing role
+causes a sanitized `409` conflict without changing its attributes or password. An incomplete
+`NOLOGIN` reservation resumes only for the matching owner claim. Deploy the compatible
+PostgreSQL manager before consuming these packages. Release all five packages with
+`bash scripts/publish-connection-packages.sh`; `--dry-run` installs, builds, and packs locally
+without querying or publishing to the registry. npm registry, authentication, tag, and access
+settings come from the caller’s npm configuration.

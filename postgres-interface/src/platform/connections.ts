@@ -13,6 +13,7 @@ export type PostgresConnection = {
   authority: ConnectionAuthority;
   access: AccessRequest;
   metadata: Record<string, unknown>;
+  loginFingerprint?: string;
 };
 
 export type ConnectionLookup =
@@ -133,6 +134,12 @@ export async function readPostgresConnection(
     !isRecord(metadata)
   )
     throw invalidConnection();
+  if (
+    Object.prototype.hasOwnProperty.call(metadata, 'login_fingerprint') &&
+    (typeof metadata.login_fingerprint !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(metadata.login_fingerprint))
+  )
+    throw invalidConnection();
   const authority = parseConnectionLabels(labelsOf(connection));
   const access = parseAccess(metadata.access, authority);
   if (
@@ -152,6 +159,10 @@ export async function readPostgresConnection(
     authority,
     access,
     metadata,
+    ...(typeof metadata.login_fingerprint === 'string' &&
+    /^[0-9a-f]{64}$/.test(metadata.login_fingerprint)
+      ? { loginFingerprint: metadata.login_fingerprint }
+      : {}),
   };
 }
 
@@ -188,6 +199,7 @@ export function findCompatibleConnection(
     access: AccessRequest;
     labels: Record<string, string>;
     groupId?: string;
+    loginFingerprint?: string;
   },
 ): ConnectionLookup {
   const matches = connections.filter(
@@ -196,7 +208,8 @@ export function findCompatibleConnection(
       connection.resourceId === input.resourceId &&
       (connection.item.labels?.custom_deployer_group_id ?? undefined) === input.groupId &&
       sameAccess(connection.access, input.access) &&
-      sameLabels(callerLabels(connection.item), input.labels),
+      sameLabels(callerLabels(connection.item), input.labels) &&
+      (connection.loginFingerprint ?? undefined) === input.loginFingerprint,
   );
   if (matches.length === 0) return { kind: 'none' };
   if (matches.length > 1) return { kind: 'conflict' };

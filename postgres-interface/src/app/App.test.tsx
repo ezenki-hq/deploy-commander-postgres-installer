@@ -400,6 +400,32 @@ describe('child App approval and failure states', () => {
     );
   });
 
+  it('returns a cancellation result for a rejected new connection block request exactly once', async () => {
+    const client = childClient({
+      purpose: 'createConnection',
+      resourceId: 'resource-1',
+      settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+    });
+    const createConnection = vi.fn(async (deps) => {
+      const decision = await deps.requestApproval({
+        ...createContext,
+        requestedUsername: 'orders_app',
+      });
+      if (!decision.allowed)
+        throw new PostgresRequestError(499, 'PostgreSQL connection approval was rejected');
+      throw new Error('test must not approve');
+    });
+    render(<App client={client} services={appServices({ createConnection })} />);
+    expect(await screen.findByText('orders_app')).toBeVisible();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^reject$/i }));
+    await waitFor(() => expect(client.wire.close).toHaveBeenCalledOnce());
+    expect(client.wire.close).toHaveBeenCalledWith({
+      manager: 'postgres-manager',
+      ok: true,
+      result: { kind: 'cancelled' },
+    });
+  });
+
   it('sanitizes unknown child errors', async () => {
     const client = childClient({ action: 'create-connection', resource: 'resource-1' });
     render(
@@ -422,6 +448,17 @@ describe('child App approval and failure states', () => {
       ok: false,
       error: { message: 'PostgreSQL manager operation failed', status: 500 },
     });
+  });
+
+  it('turns null child metadata into a safe call failure without invoking a workflow', async () => {
+    const client = childClient(null as unknown as Record<string, unknown>);
+    const services = appServices();
+    render(<App client={client} services={services} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invalid PostgreSQL manager request',
+    );
+    expect(services.createConnection).not.toHaveBeenCalled();
+    expect(client.caller.start).not.toHaveBeenCalled();
   });
 
   it('disposes and resolves a pending approval on unmount', async () => {

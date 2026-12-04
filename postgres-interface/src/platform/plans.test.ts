@@ -10,6 +10,7 @@ import {
   DATABASE_CLEANUP_SCRIPT,
   DATABASE_PROVISION_SCRIPT,
   EXISTING_DATABASE_SCRIPT,
+  EXACT_DATABASE_PROVISION_SCRIPT,
   ROLE_CLEANUP_SCRIPT,
   SUPERUSER_SCRIPT,
   buildBatchDeletePlan,
@@ -148,9 +149,42 @@ it('runs psql before creating the labeled connection record', () => {
   expect(JSON.stringify(plan)).not.toContain('object_hooks');
 });
 
+it('stores only exact-login digests in plan metadata and reserves credentials as run secrets', () => {
+  const exactLogin = {
+    fingerprint: 'a'.repeat(64),
+    claimKey: 'b'.repeat(64),
+    reservation: 'c'.repeat(64),
+  };
+  const plan = buildProvisionPlan({
+    installation,
+    callerId: 'consumer-1',
+    access: { scope: 'database', operation: 'create', database: 'orders' },
+    origin: 'managed',
+    databaseOwner: `dc_db_${'d'.repeat(32)}`,
+    callerLabels: { team: 'payments' },
+    exactLogin,
+  });
+  const serialized = JSON.stringify(plan);
+  expect(plan.services!['postgres-admin'].command?.[2]).toBe(EXACT_DATABASE_PROVISION_SCRIPT);
+  expect(plan.services!['postgres-admin'].environment).toMatchObject({
+    CLAIM_KEY: exactLogin.claimKey,
+    RESERVATION: exactLogin.reservation,
+  });
+  expect(plan.connections?.create?.[0].metadata).toMatchObject({
+    login_fingerprint: exactLogin.fingerprint,
+    secret_keys: ['USERNAME', 'PASSWORD'],
+  });
+  expect(plan.connections?.create?.[0].secrets).toEqual(['USERNAME', 'PASSWORD']);
+  expect(serialized).not.toContain('orders_app');
+  expect(EXACT_DATABASE_PROVISION_SCRIPT).toContain('POSTGRES_MANAGER_ERROR: role-collision');
+  expect(EXACT_DATABASE_PROVISION_SCRIPT).toContain('pg_advisory_lock');
+  expect(() => execFileSync('sh', ['-n', '-c', EXACT_DATABASE_PROVISION_SCRIPT])).not.toThrow();
+});
+
 it('emits safe lifecycle logs and exits from every postgres admin script', () => {
   const scripts = [
     DATABASE_PROVISION_SCRIPT,
+    EXACT_DATABASE_PROVISION_SCRIPT,
     EXISTING_DATABASE_SCRIPT,
     CONSTRAINED_FULL_SCRIPT,
     SUPERUSER_SCRIPT,
