@@ -161,4 +161,108 @@ describe('createPostgresConnectionActions', () => {
       metadata: { action: 'create-connection', resource: 'owner-postgres' },
     });
   });
+
+  it('uses the documented action for a fixed database with an owner-generated login', async () => {
+    const connection = {
+      id: 'connection-1',
+      manager: 'consumer-manager',
+      resource: 'owner-postgres',
+      external: false,
+      created_at: 'now',
+      updated_at: 'now',
+      labels: { team: 'payments' },
+    };
+    const { wire } = recordingWire({
+      startInterface: vi.fn(async () => ({
+        wire: {} as Wire,
+        close: Promise.resolve({
+          ok: true,
+          result: { connection: { id: connection.id, resource: connection.resource } },
+        }),
+      })),
+      sendRPC: vi.fn(async ({ request }: { request: string; payload: any }) => {
+        if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+        if (request === 'getResources')
+          return {
+            ok: true,
+            result: {
+              items: [resource('owner-postgres', 'owner-manager')],
+              limit: 50,
+              offset: 0,
+              total: 1,
+            },
+          };
+        if (request === 'getConnections')
+          return {
+            ok: true,
+            result: { items: [connection], limit: 50, offset: 0, total: 1 },
+          };
+        return { ok: false, error: new Error(`unexpected ${request}`) };
+      }),
+    });
+    const actions = createPostgresConnectionActions(wire, {
+      settings: { mode: 'simple', database: 'orders', labels: { team: 'payments' } },
+    });
+
+    await expect(actions.requestConnection('owner-postgres')).resolves.toMatchObject({
+      kind: 'created',
+      connection: { id: 'connection-1' },
+    });
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner-manager',
+      metadata: {
+        action: 'create-connection',
+        resource: 'owner-postgres',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        labels: { team: 'payments' },
+      },
+    });
+    expect(
+      vi.mocked(wire.sendRPC).mock.calls.find(([call]) => call.request === 'getConnections')?.[0]
+        .payload,
+    ).toMatchObject({ manager: 'consumer-manager', resource: 'owner-postgres' });
+  });
+
+  it('treats a rejected legacy approval as cancellation without retrying', async () => {
+    const startInterface = vi.fn(async () => ({
+      wire: {} as Wire,
+      close: Promise.resolve({
+        ok: false as const,
+        error: { message: 'approval rejected', status: 499 },
+      }),
+    }));
+    const { wire } = recordingWire({ startInterface });
+    const actions = createPostgresConnectionActions(wire, {
+      settings: { mode: 'simple', database: 'orders' },
+    });
+
+    await expect(actions.requestConnection('owner-postgres')).resolves.toEqual({
+      kind: 'cancelled',
+    });
+    expect(startInterface).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(wire.sendRPC).mock.calls.some(([call]) => call.request === 'getConnections'),
+    ).toBe(false);
+  });
+
+  it.each([
+    { id: 'connection-1', resource: 'other' },
+    { id: 'missing-connection', resource: 'owner-postgres' },
+  ])('rejects a legacy result that cannot be verified in the caller list: %#', async (result) => {
+    const { wire } = recordingWire({
+      startInterface: vi.fn(async () => ({
+        wire: {} as Wire,
+        close: Promise.resolve({ ok: true, result: { connection: result } }),
+      })),
+    });
+    const actions = createPostgresConnectionActions(wire, {
+      settings: { mode: 'simple', database: 'orders' },
+    });
+
+    await expect(actions.requestConnection('owner-postgres')).rejects.toThrow(
+      /invalid connection|not authorized/i,
+    );
+  });
 });

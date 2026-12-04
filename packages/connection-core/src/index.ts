@@ -125,11 +125,25 @@ export function createPostgresConnectionActions(
       const manager = await currentManager();
       if (resource.manager === manager)
         throw new Error('Cannot request a connection to a resource owned by this manager');
-      const metadata = options.settings
+      const usesExactLogin = options.settings?.username !== undefined;
+      const metadata = usesExactLogin
         ? { purpose: 'createConnection', resourceId, settings: options.settings }
-        : { action: 'create-connection', resource: resourceId };
+        : {
+            action: 'create-connection',
+            resource: resourceId,
+            ...(options.settings
+              ? {
+                  scope: 'database',
+                  operation: 'create',
+                  database: options.settings.database,
+                  ...(options.settings.labels ? { labels: options.settings.labels } : {}),
+                }
+              : {}),
+          };
       const child = await wire.startInterface({ manager: resource.manager, metadata });
       const response = await child.close;
+      if (!response.ok && !usesExactLogin && response.error?.status === 499)
+        return { kind: 'cancelled' as const };
       if (!response.ok)
         throw new Error(response.error?.message ?? 'PostgreSQL connection request failed');
       const result = response.result as {
@@ -139,7 +153,7 @@ export function createPostgresConnectionActions(
         connection?: ConnectionSummary;
       };
       if (result.kind === 'cancelled') return { kind: 'cancelled' as const };
-      const connectionId = options.settings
+      const connectionId = usesExactLogin
         ? result.kind === 'created' && result.resourceId === resourceId
           ? result.connectionId
           : undefined
