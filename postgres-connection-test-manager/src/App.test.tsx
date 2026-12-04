@@ -26,7 +26,7 @@ it('explains that the manager must be opened in Deploy Commander when visited di
   expect(createWire).not.toHaveBeenCalled();
 });
 
-it('opens the owner with the legacy approval request and closes the wire on unmount', async () => {
+it('defaults to a fixed database and opens the existing owner approval flow', async () => {
   sendRPC.mockImplementation(async ({ request }) => {
     if (request === 'getManager') return { ok: true, result: 'consumer' };
     if (request === 'getResources')
@@ -63,14 +63,20 @@ it('opens the owner with the legacy approval request and closes the wire on unmo
   await waitFor(() =>
     expect(startInterface).toHaveBeenCalledWith({
       manager: 'owner',
-      metadata: { action: 'create-connection', resource: 'pg-1' },
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'connection_block_test',
+      },
     }),
   );
   view.unmount();
   expect(mockWire.end).toHaveBeenCalledOnce();
 });
 
-it('passes fixed database and optional username settings to the owner', async () => {
+it('allows changing the fixed database and blocks an empty name', async () => {
   sendRPC.mockImplementation(async ({ request }) => {
     if (request === 'getManager') return { ok: true, result: 'consumer' };
     if (request === 'getResources')
@@ -102,27 +108,33 @@ it('passes fixed database and optional username settings to the owner', async ()
     close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
   });
   render(<App embedded />);
-  fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'simple' } });
   expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe(
     'connection_block_test',
   );
-  fireEvent.change(screen.getByLabelText('Username (optional)'), {
-    target: { value: 'test_login' },
-  });
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'ledger' } });
   await screen.findByRole('option', { name: 'postgres' });
   fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
   await waitFor(() =>
     expect(startInterface).toHaveBeenCalledWith({
       manager: 'owner',
       metadata: {
-        purpose: 'createConnection',
-        resourceId: 'pg-1',
-        settings: { mode: 'simple', database: 'connection_block_test', username: 'test_login' },
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'ledger',
       },
     }),
   );
   fireEvent.change(screen.getByLabelText('Database'), { target: { value: ' ' } });
   expect(screen.getByText(/enter a database name/i)).toBeTruthy();
+});
+
+it('allows selecting owner-configured access', async () => {
+  render(<App embedded />);
+  fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'owner' } });
+  expect((screen.getByLabelText('Request mode') as HTMLSelectElement).value).toBe('owner');
+  expect(screen.queryByLabelText('Database')).toBeNull();
 });
 
 it('shows a created connection and removes it from selection without deleting it', async () => {
@@ -179,16 +191,7 @@ it('shows a created connection and removes it from selection without deleting it
     return {
       close: Promise.resolve({
         ok: true,
-        result: {
-          connection: {
-            id: 'connection-1',
-            resource: 'pg-1',
-            external: false,
-            created_at: 'now',
-            updated_at: 'now',
-            labels: {},
-          },
-        },
+        result: { connection: { id: 'connection-1', resource: 'pg-1' } },
       }),
     };
   });

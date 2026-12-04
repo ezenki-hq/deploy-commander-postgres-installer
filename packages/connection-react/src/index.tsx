@@ -90,7 +90,7 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
       </label>
       <div className="dcmsdk-actions">
         <button
-          className="dcmsdk-button"
+          className="dcmsdk-button dcmsdk-button-primary"
           type="button"
           disabled={pending || !state.resourceId || !state.canAdd}
           onClick={() => void controller.current?.create()}

@@ -55,6 +55,11 @@ it('loads, selects and removes a connection without a delete request; cancellati
   const props = { wire: transport.value, data: { connectionIds: [] }, onDataChange };
   render(<PostgresConnectionBlock {...props} />);
   await screen.findByRole('option', { name: 'postgres' });
+  const createButton = screen.getByRole('button', {
+    name: 'Create PostgreSQL connection',
+  });
+  expect(createButton.classList.contains('dcmsdk-button-primary')).toBe(true);
+  expect((createButton as HTMLButtonElement).disabled).toBe(false);
   fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'connection-1' } });
   expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-1'] });
   onDataChange.mockClear();
@@ -139,6 +144,10 @@ it('ignores a pending child result after replacing settings', async () => {
   await screen.findByRole('option', { name: 'postgres' });
   fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   await waitFor(() => expect(transport.value.startInterface).toHaveBeenCalledOnce());
+  expect(
+    (screen.getByRole('button', { name: 'Create PostgreSQL connection' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
   view.rerender(
     <PostgresConnectionBlock {...initial} settings={{ mode: 'simple', database: 'ledger' }} />,
   );

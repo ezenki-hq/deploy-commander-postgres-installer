@@ -9,16 +9,15 @@ import type {
 } from '@ezenki/deploy-commander-postgres-connection-react';
 
 type Props = { embedded: boolean };
-type Settings = { mode: 'owner' | 'simple'; database: string; username: string };
+type Settings = { mode: 'owner' | 'simple'; database: string };
 
 export default function App({ embedded }: Props) {
   const [wire, setWire] = useState<Wire>();
-  const [mode, setMode] = useState<Settings['mode']>('owner');
+  const [mode, setMode] = useState<Settings['mode']>('simple');
   const [data, setData] = useState<PostgresConnectionBlockData>({ connectionIds: [] });
   const [settings, setSettings] = useState<Settings>({
-    mode: 'owner',
+    mode: 'simple',
     database: 'connection_block_test',
-    username: '',
   });
 
   useEffect(() => {
@@ -47,7 +46,6 @@ export default function App({ embedded }: Props) {
         ? {
             mode: 'simple',
             database: settings.database.trim(),
-            ...(settings.username.trim() ? { username: settings.username.trim() } : {}),
           }
         : undefined
       : undefined;
@@ -91,18 +89,6 @@ export default function App({ embedded }: Props) {
                     onChange={(event) => {
                       setForm({ ...form, database: event.currentTarget.value });
                       setSettings({ ...settings, database: event.currentTarget.value });
-                    }}
-                  />
-                  <label className="dcmsdk-label" htmlFor="username">
-                    Username (optional)
-                  </label>
-                  <input
-                    id="username"
-                    className="dcmsdk-input"
-                    value={form.username}
-                    onChange={(event) => {
-                      setForm({ ...form, username: event.currentTarget.value });
-                      setSettings({ ...settings, username: event.currentTarget.value });
                     }}
                   />
                 </>
