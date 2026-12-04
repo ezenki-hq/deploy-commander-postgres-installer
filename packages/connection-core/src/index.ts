@@ -62,7 +62,14 @@ export function createPostgresConnectionActions(
         (page.items.length === 0 && page.total > offset)
       )
         throw new Error('Malformed PostgreSQL resource response');
-      rows.push(...page.items.filter((item) => item.type === 'postgres' && !item.external));
+      const eligiblePageItems = page.items.filter(
+        (item) => item.type === 'postgres' && !item.external,
+      );
+      if (requiredId) {
+        const match = eligiblePageItems.find((item) => item.id === requiredId);
+        if (match) return [match];
+      }
+      rows.push(...eligiblePageItems);
       total = page.total;
       offset += page.items.length;
     }

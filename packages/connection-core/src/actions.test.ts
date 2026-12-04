@@ -154,6 +154,39 @@ describe('createPostgresConnectionActions', () => {
       expect.objectContaining({ offset: 50, type: 'postgres' }),
     ]);
     expect(calls.filter((call) => call.request === 'getResource')).toEqual([]);
+
+    await expect(actions.requestConnection('pg-page-two')).resolves.toEqual({ kind: 'cancelled' });
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner-manager',
+      metadata: { action: 'create-connection', resource: 'pg-page-two' },
+    });
+  });
+
+  it('stops resource paging after finding the requested ID', async () => {
+    const rpcCalls: Array<{ request: string; payload: unknown }> = [];
+    const { wire } = recordingWire({
+      sendRPC: vi.fn(async ({ request, payload }: { request: string; payload: any }) => {
+        rpcCalls.push({ request, payload });
+        if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+        if (request === 'getResources')
+          return {
+            ok: true,
+            result: {
+              items: [resource('pinned', 'owner-manager')],
+              limit: 50,
+              offset: 0,
+              total: 100,
+            },
+          };
+        return { ok: false, error: new Error(`unexpected ${request}`) };
+      }),
+    });
+    const actions = createPostgresConnectionActions(wire, { resourceId: 'pinned' });
+
+    await expect(actions.getResources({ resourceId: 'pinned' })).resolves.toMatchObject([
+      { id: 'pinned' },
+    ]);
+    expect(rpcCalls.filter((call) => call.request === 'getResources')).toHaveLength(1);
   });
 
   it.each([
