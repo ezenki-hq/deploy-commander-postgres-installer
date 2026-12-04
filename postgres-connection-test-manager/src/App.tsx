@@ -10,10 +10,15 @@ import type {
 
 type Props = { embedded: boolean };
 type Settings = { mode: 'owner' | 'prompt' | 'manager'; database: string; username: string };
+const requestDescriptions: Record<Settings['mode'], string> = {
+  owner:
+    'Choose access in the PostgreSQL manager. For a new database, you can also set a username.',
+  prompt: 'Create opens a form here for the database and optional username.',
+  manager: 'Create sends the database and optional username above to PostgreSQL for approval.',
+};
 
 export default function App({ embedded }: Props) {
   const [wire, setWire] = useState<Wire>();
-  const [mode, setMode] = useState<Settings['mode']>('owner');
   const [data, setData] = useState<PostgresConnectionBlockData>({ connectionIds: [] });
   const [settings, setSettings] = useState<Settings>({
     mode: 'owner',
@@ -41,12 +46,15 @@ export default function App({ embedded }: Props) {
       </main>
     );
 
+  const { mode } = settings;
+  const database = settings.database.trim();
+  const missingDatabase = mode === 'manager' && !database;
   const request: 'prompt' | PostgresDatabaseRequest | undefined =
     mode === 'prompt'
       ? 'prompt'
-      : mode === 'manager' && settings.database.trim()
+      : mode === 'manager'
         ? {
-            database: settings.database.trim(),
+            database,
             ...(settings.username.trim() ? { username: settings.username } : {}),
           }
         : undefined;
@@ -68,18 +76,16 @@ export default function App({ embedded }: Props) {
               <select
                 id="request-mode"
                 className="dcmsdk-input"
-                value={mode}
-                onChange={(event) => {
-                  const next = event.currentTarget.value as Settings['mode'];
-                  setMode(next);
-                  setForm({ ...form, mode: next });
-                }}
+                value={form.mode}
+                onChange={(event) =>
+                  setForm({ ...form, mode: event.currentTarget.value as Settings['mode'] })
+                }
               >
                 <option value="owner">Configure in PostgreSQL manager</option>
                 <option value="prompt">Ask in the connection block</option>
                 <option value="manager">Supply values from this manager</option>
               </select>
-              {mode === 'manager' && (
+              {form.mode === 'manager' && (
                 <>
                   <label className="dcmsdk-label" htmlFor="database">
                     Database
@@ -88,10 +94,7 @@ export default function App({ embedded }: Props) {
                     id="database"
                     className="dcmsdk-input"
                     value={form.database}
-                    onChange={(event) => {
-                      setForm({ ...form, database: event.currentTarget.value });
-                      setSettings({ ...settings, database: event.currentTarget.value });
-                    }}
+                    onChange={(event) => setForm({ ...form, database: event.currentTarget.value })}
                   />
                   <label className="dcmsdk-label" htmlFor="username">
                     Username (optional)
@@ -100,27 +103,24 @@ export default function App({ embedded }: Props) {
                     id="username"
                     className="dcmsdk-input"
                     value={form.username}
-                    onChange={(event) => {
-                      setForm({ ...form, username: event.currentTarget.value });
-                      setSettings({ ...settings, username: event.currentTarget.value });
-                    }}
+                    onChange={(event) => setForm({ ...form, username: event.currentTarget.value })}
                   />
                 </>
               )}
             </div>
           )}
         </ConfigurationSection>
-        {mode === 'manager' && !request ? (
-          <p role="alert">Enter a database name to request a connection.</p>
-        ) : (
-          wire && (
+        <p>{requestDescriptions[mode]}</p>
+        {missingDatabase && <p role="alert">Enter a database name to request a connection.</p>}
+        {wire && (
+          <div hidden={missingDatabase}>
             <PostgresConnectionBlock
               wire={wire}
               request={request}
               data={data}
               onDataChange={setData}
             />
-          )
+          </div>
         )}
         <p>Selected connection: {data.connectionIds[0] ?? 'None'}</p>
       </div>

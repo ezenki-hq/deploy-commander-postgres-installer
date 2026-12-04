@@ -20,28 +20,26 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mockAvailablePostgres() {
+function mockAvailablePostgres(resourceIds = ['pg-1']) {
   sendRPC.mockImplementation(async ({ request }) => {
     if (request === 'getManager') return { ok: true, result: 'consumer' };
     if (request === 'getResources')
       return {
         ok: true,
         result: {
-          items: [
-            {
-              id: 'pg-1',
-              manager: 'owner',
-              agent: 'agent',
-              type: 'postgres',
-              name: 'postgres',
-              external: false,
-              created_at: 'now',
-              updated_at: 'now',
-            },
-          ],
+          items: resourceIds.map((id) => ({
+            id,
+            manager: 'owner',
+            agent: 'agent',
+            type: 'postgres',
+            name: 'postgres',
+            external: false,
+            created_at: 'now',
+            updated_at: 'now',
+          })),
           limit: 50,
           offset: 0,
-          total: 1,
+          total: resourceIds.length,
         },
       };
     if (request === 'getConnections')
@@ -133,6 +131,102 @@ it('supplies a manager-owned request without rendering the block prompt and bloc
   fireEvent.change(database, { target: { value: ' ' } });
   expect(screen.getByText(/enter a database name/i)).toBeTruthy();
   expect(startInterface).toHaveBeenCalledOnce();
+});
+
+it('shows where to configure each request and keeps the chosen server when switching modes', async () => {
+  mockAvailablePostgres(['pg-1', 'pg-2']);
+  startInterface.mockResolvedValue({
+    close: Promise.resolve({ ok: false, error: { status: 499, message: 'Cancelled' } }),
+  });
+  render(<App embedded />);
+  const mode = screen.getByLabelText('Request mode');
+  const picker = await screen.findByLabelText<HTMLSelectElement>('PostgreSQL resource');
+  const createButton = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Create PostgreSQL connection' });
+  const expectReadyOnSecond = () =>
+    waitFor(() => {
+      expect(picker.value).toBe('pg-2');
+      expect(createButton().disabled).toBe(false);
+    });
+  await waitFor(() => expect(picker.value).toBe('pg-1'));
+  fireEvent.change(picker, { target: { value: 'pg-2' } });
+
+  expect(
+    screen.getByText(
+      'Choose access in the PostgreSQL manager. For a new database, you can also set a username.',
+    ),
+  ).toBeTruthy();
+  fireEvent.change(mode, { target: { value: 'prompt' } });
+  expect(
+    screen.getByText('Create opens a form here for the database and optional username.'),
+  ).toBeTruthy();
+  await expectReadyOnSecond();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(createButton());
+  const dialog = await screen.findByRole('dialog', { name: 'Request PostgreSQL connection' });
+  expect(dialog).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'orders' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenNthCalledWith(1, {
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-2',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+      },
+    }),
+  );
+
+  fireEvent.change(mode, { target: { value: 'manager' } });
+  expect(
+    screen.getByText(
+      'Create sends the database and optional username above to PostgreSQL for approval.',
+    ),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: ' ' } });
+  expect(screen.getByRole('alert').textContent).toMatch(/enter a database name/i);
+  expect(screen.queryByRole('button', { name: 'Create PostgreSQL connection' })).toBeNull();
+  expect(startInterface).toHaveBeenCalledOnce();
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'ledger' } });
+  fireEvent.change(screen.getByLabelText('Username (optional)'), {
+    target: { value: 'ledger_app' },
+  });
+  await expectReadyOnSecond();
+  fireEvent.click(createButton());
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenNthCalledWith(2, {
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-2',
+        scope: 'database',
+        operation: 'create',
+        database: 'ledger',
+        username: 'ledger_app',
+      },
+    }),
+  );
+
+  fireEvent.change(mode, { target: { value: 'owner' } });
+  expect(
+    screen.getByText(
+      'Choose access in the PostgreSQL manager. For a new database, you can also set a username.',
+    ),
+  ).toBeTruthy();
+  await expectReadyOnSecond();
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  fireEvent.click(createButton());
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenNthCalledWith(3, {
+      manager: 'owner',
+      metadata: { action: 'create-connection', resource: 'pg-2' },
+    }),
+  );
 });
 
 it('defaults to PostgreSQL owner configuration and opens its approval flow', async () => {
