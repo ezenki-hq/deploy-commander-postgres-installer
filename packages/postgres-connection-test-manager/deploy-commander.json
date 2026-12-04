@@ -1,0 +1,6 @@
+{
+  "name": "postgres-connection-test-manager",
+  "kind": "pipeline",
+  "description": "Exercises the PostgreSQL connection block in React",
+  "buildDirectory": "dist"
+}

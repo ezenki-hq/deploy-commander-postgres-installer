@@ -6,10 +6,17 @@
     "connection-react",
     "connection-vue",
     "connection-svelte",
-    "connection-angular"
+    "connection-angular",
+    "postgres-connection-test-manager"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --config ../.prettierrc.json --ignore-path ../.prettierignore --plugin prettier-plugin-svelte --write .",
+    "format:check": "prettier --config ../.prettierrc.json --ignore-path ../.prettierignore --plugin prettier-plugin-svelte --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "prettier-plugin-svelte": "^3.5.2"
   }
 }

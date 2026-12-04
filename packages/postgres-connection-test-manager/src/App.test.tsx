@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { Wire } from '@ezenki/deploy-commander-installer-interface';
+import App from './App.js';
+
+const { createWire, mockWire, sendRPC, startInterface } = vi.hoisted(() => {
+  const sendRPC = vi.fn();
+  const startInterface = vi.fn();
+  const mockWire = { sendRPC, startInterface, end: vi.fn() };
+  return { createWire: vi.fn(() => mockWire), mockWire, sendRPC, startInterface };
+});
+vi.mock('@ezenki/deploy-commander-installer-interface', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ezenki/deploy-commander-installer-interface')>()),
+  createWire,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it('explains that the manager must be opened in Deploy Commander when visited directly', () => {
+  render(<App embedded={false} />);
+  expect(screen.getByText(/open this manager inside Deploy Commander/i)).toBeTruthy();
+  expect(createWire).not.toHaveBeenCalled();
+});
+
+it('opens the owner with operator-configured settings and closes the wire on unmount', async () => {
+  sendRPC.mockImplementation(async ({ request }) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' };
+    if (request === 'getResources')
+      return {
+        ok: true,
+        result: {
+          items: [
+            {
+              id: 'pg-1',
+              manager: 'owner',
+              agent: 'agent',
+              type: 'postgres',
+              name: 'postgres',
+              external: false,
+              created_at: 'now',
+              updated_at: 'now',
+            },
+          ],
+          limit: 50,
+          offset: 0,
+          total: 1,
+        },
+      };
+    if (request === 'getConnections')
+      return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } };
+    return { ok: false, error: new Error('unexpected') };
+  });
+  startInterface.mockResolvedValue({
+    close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+  });
+  const view = render(<App embedded />);
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        purpose: 'createConnection',
+        resourceId: 'pg-1',
+        settings: { mode: 'operator-configured' },
+      },
+    }),
+  );
+  view.unmount();
+  expect(mockWire.end).toHaveBeenCalledOnce();
+});
+
+it('passes fixed database and optional username settings to the owner', async () => {
+  sendRPC.mockImplementation(async ({ request }) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' };
+    if (request === 'getResources')
+      return {
+        ok: true,
+        result: {
+          items: [
+            {
+              id: 'pg-1',
+              manager: 'owner',
+              agent: 'agent',
+              type: 'postgres',
+              name: 'postgres',
+              external: false,
+              created_at: 'now',
+              updated_at: 'now',
+            },
+          ],
+          limit: 50,
+          offset: 0,
+          total: 1,
+        },
+      };
+    if (request === 'getConnections')
+      return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } };
+    return { ok: false, error: new Error('unexpected') };
+  });
+  startInterface.mockResolvedValue({
+    close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+  });
+  render(<App embedded />);
+  fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'simple' } });
+  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe(
+    'connection_block_test',
+  );
+  fireEvent.change(screen.getByLabelText('Username (optional)'), {
+    target: { value: 'test_login' },
+  });
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        purpose: 'createConnection',
+        resourceId: 'pg-1',
+        settings: { mode: 'simple', database: 'connection_block_test', username: 'test_login' },
+      },
+    }),
+  );
+  fireEvent.change(screen.getByLabelText('Database'), { target: { value: ' ' } });
+  expect(screen.getByText(/enter a database name/i)).toBeTruthy();
+});
+
+it('shows a created connection and removes it from selection without deleting it', async () => {
+  let connectionExists = false;
+  sendRPC.mockImplementation(async ({ request }) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' };
+    if (request === 'getResources')
+      return {
+        ok: true,
+        result: {
+          items: [
+            {
+              id: 'pg-1',
+              manager: 'owner',
+              agent: 'agent',
+              type: 'postgres',
+              name: 'postgres',
+              external: false,
+              created_at: 'now',
+              updated_at: 'now',
+            },
+          ],
+          limit: 50,
+          offset: 0,
+          total: 1,
+        },
+      };
+    if (request === 'getConnections')
+      return {
+        ok: true,
+        result: {
+          items: connectionExists
+            ? [
+                {
+                  id: 'connection-1',
+                  manager: 'consumer',
+                  resource: 'pg-1',
+                  external: false,
+                  created_at: 'now',
+                  updated_at: 'now',
+                  labels: {},
+                },
+              ]
+            : [],
+          limit: 50,
+          offset: 0,
+          total: connectionExists ? 1 : 0,
+        },
+      };
+    return { ok: false, error: new Error('unexpected') };
+  });
+  startInterface.mockImplementation(async () => {
+    connectionExists = true;
+    return {
+      close: Promise.resolve({
+        ok: true,
+        result: { kind: 'created', resourceId: 'pg-1', connectionId: 'connection-1' },
+      }),
+    };
+  });
+  render(<App embedded />);
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await screen.findByText('Selected connection: connection-1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(screen.getByText('Selected connection: None')).toBeTruthy());
+  expect(sendRPC.mock.calls.some(([call]) => call.request === 'deleteConnection')).toBe(false);
+});
