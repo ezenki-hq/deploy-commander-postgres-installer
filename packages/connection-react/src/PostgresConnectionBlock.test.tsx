@@ -33,13 +33,18 @@ function wire() {
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResources')
         return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
+      if (request === 'getResource')
+        return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getConnections')
         return { ok: true, result: { items: [connection], limit: 50, offset: 0, total: 1 } };
       return { ok: false, error: new Error('unexpected') };
     }),
     startInterface: vi.fn(async () => ({
       wire: {} as Wire,
-      close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+      close: Promise.resolve({
+        ok: false,
+        error: { message: 'approval rejected', status: 499 },
+      }),
     })),
     sendToParent: vi.fn(),
     sendToChild: vi.fn(),
@@ -92,10 +97,16 @@ it('passes fixed simple settings to the owner', async () => {
   expect(transport.value.startInterface).toHaveBeenCalledWith(
     expect.objectContaining({
       metadata: expect.objectContaining({
-        settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
       }),
     }),
   );
+  expect(transport.calls.filter((call) => call.request === 'getResource')).toEqual([]);
 });
 
 it('ignores a pending child result after replacing settings', async () => {
@@ -160,7 +171,7 @@ it('ignores a pending child result after replacing settings', async () => {
   created = true;
   resolveChild({
     ok: true,
-    result: { kind: 'created', resourceId: 'pg-1', connectionId: 'late-connection' },
+    result: { connection: { id: 'late-connection', resource: 'pg-1' } },
   });
   await waitFor(() => expect(transport.value.sendRPC).toHaveBeenCalled());
   expect(onDataChange).not.toHaveBeenCalled();

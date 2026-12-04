@@ -34,20 +34,7 @@ function fakeWire() {
     sendRPC: vi.fn(async ({ request }: { request: string }) => {
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResource')
-        return {
-          ok: true,
-          result: {
-            resource,
-            config: {
-              id: 'pg-1',
-              manager: 'owner',
-              agent: 'agent',
-              resource_type: 'postgres',
-              name: 'postgres',
-              metadata: {},
-            },
-          },
-        };
+        return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getResources')
         return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
       if (request === 'getConnections')
@@ -56,7 +43,10 @@ function fakeWire() {
     }),
     startInterface: vi.fn(async () => ({
       wire: {} as Wire,
-      close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+      close: Promise.resolve({
+        ok: false,
+        error: { message: 'approval rejected', status: 499 },
+      }),
     })),
     sendToParent: vi.fn(),
     sendToChild: vi.fn(),
@@ -109,11 +99,18 @@ it('creates the standalone native component and calls the configured manager', a
     expect.objectContaining({
       manager: 'owner',
       metadata: expect.objectContaining({
-        purpose: 'createConnection',
-        settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
       }),
     }),
   );
+  expect(
+    vi.mocked(wire.sendRPC).mock.calls.filter(([call]) => call.request === 'getResource'),
+  ).toEqual([]);
   fixture.destroy();
 });
 
@@ -164,7 +161,10 @@ it('ignores a pending owner response after settings change', async () => {
     expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-1', loading: false }),
   );
   created = true;
-  resolveChild({ ok: true, result: { kind: 'created', resourceId: 'pg-1', connectionId: 'late' } });
+  resolveChild({
+    ok: true,
+    result: { connection: { id: 'late', resource: 'pg-1' } },
+  });
   await pending;
   expect(onChange).not.toHaveBeenCalled();
   fixture.destroy();

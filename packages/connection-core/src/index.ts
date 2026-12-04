@@ -42,12 +42,9 @@ export function createPostgresConnectionActions(
     query: ConnectionResourceQuery,
   ): Promise<Awaited<ReturnType<ConnectionConsumerActions['getResources']>>> {
     const filters = 'filters' in query ? (query.filters ?? {}) : undefined;
-    if (options.resourceId) {
-      const resource = await core.getResource(options.resourceId);
-      if (!resource || resource.type !== 'postgres' || resource.external)
-        throw new Error('Selected PostgreSQL resource is unavailable');
-      return [resource];
-    }
+    const queryResourceId = 'resourceId' in query ? query.resourceId : undefined;
+    if (options.resourceId && queryResourceId && options.resourceId !== queryResourceId) return [];
+    const requiredId = options.resourceId ?? queryResourceId;
     const rows: RPC.ResourceItem[] = [];
     let offset = 0;
     let total = Infinity;
@@ -58,13 +55,18 @@ export function createPostgresConnectionActions(
         limit: PAGE_SIZE,
         offset,
       });
-      if (page.offset !== offset || !Number.isSafeInteger(page.total) || page.total < offset)
+      if (
+        page.offset !== offset ||
+        !Number.isSafeInteger(page.total) ||
+        page.total < offset ||
+        (page.items.length === 0 && page.total > offset)
+      )
         throw new Error('Malformed PostgreSQL resource response');
       rows.push(...page.items.filter((item) => item.type === 'postgres' && !item.external));
       total = page.total;
       offset += page.items.length;
     }
-    return rows;
+    return rows.filter((item) => !requiredId || item.id === requiredId);
   }
   async function currentManager(): Promise<string> {
     const result = await wire.sendRPC({ request: 'getManager', payload: {} });
@@ -112,54 +114,52 @@ export function createPostgresConnectionActions(
       const connection = (await core.getConnection(id)).connection;
       if (connection.manager !== manager || !connection.resource)
         throw new Error('PostgreSQL connection is not authorized');
-      const resource = await core.getResource(connection.resource);
-      if (!resource || resource.type !== 'postgres' || resource.name !== 'postgres')
+      const resource = (await resources({ filters: { type: 'postgres' } })).find(
+        (item) => item.id === connection.resource && item.name === 'postgres',
+      );
+      if (!resource || resource.manager === manager)
         throw new Error('PostgreSQL resource is unavailable');
       return connection;
     },
     async requestConnection(resourceId: string) {
+      if (options.resourceId && options.resourceId !== resourceId)
+        throw new Error('PostgreSQL resource is not available');
       const resource = (await resources({ filters: { type: 'postgres' } })).find(
-        (row) => row.id === resourceId,
+        (row) =>
+          row.id === resourceId &&
+          row.type === 'postgres' &&
+          row.name === 'postgres' &&
+          !row.external,
       );
       if (!resource) throw new Error('PostgreSQL resource is not available');
       const manager = await currentManager();
       if (resource.manager === manager)
         throw new Error('Cannot request a connection to a resource owned by this manager');
-      const usesExactLogin = options.settings?.username !== undefined;
-      const metadata = usesExactLogin
-        ? { purpose: 'createConnection', resourceId, settings: options.settings }
-        : {
-            action: 'create-connection',
-            resource: resourceId,
-            ...(options.settings
-              ? {
-                  scope: 'database',
-                  operation: 'create',
-                  database: options.settings.database,
-                  ...(options.settings.labels ? { labels: options.settings.labels } : {}),
-                }
-              : {}),
-          };
+      const metadata = {
+        action: 'create-connection',
+        resource: resourceId,
+        ...(options.settings
+          ? {
+              scope: 'database',
+              operation: 'create',
+              database: options.settings.database,
+              ...(options.settings.username !== undefined
+                ? { username: options.settings.username }
+                : {}),
+              ...(options.settings.labels ? { labels: options.settings.labels } : {}),
+            }
+          : {}),
+      };
       const child = await wire.startInterface({ manager: resource.manager, metadata });
       const response = await child.close;
-      if (!response.ok && !usesExactLogin && response.error?.status === 499)
-        return { kind: 'cancelled' as const };
+      if (!response.ok && response.error?.status === 499) return { kind: 'cancelled' as const };
       if (!response.ok)
         throw new Error(response.error?.message ?? 'PostgreSQL connection request failed');
       const result = response.result as {
-        kind?: string;
-        resourceId?: string;
-        connectionId?: string;
         connection?: ConnectionSummary;
       };
-      if (result.kind === 'cancelled') return { kind: 'cancelled' as const };
-      const connectionId = usesExactLogin
-        ? result.kind === 'created' && result.resourceId === resourceId
-          ? result.connectionId
-          : undefined
-        : result.connection?.resource === resourceId
-          ? result.connection.id
-          : undefined;
+      const connectionId =
+        result.connection?.resource === resourceId ? result.connection.id : undefined;
       if (!connectionId) throw new Error('PostgreSQL manager returned an invalid connection');
       const connections = await allConnections(resourceId, manager);
       const connection = connections.find((item) => item.id === connectionId);

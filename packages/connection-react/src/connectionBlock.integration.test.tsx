@@ -181,8 +181,26 @@ it('round-trips an exact-login request through React, the owner App, approval, r
   expect(integrated.ownerWire.close).toHaveBeenCalledWith({
     manager: 'owner',
     ok: true,
-    result: { kind: 'created', resourceId: 'pg-1', connectionId: 'connection-created' },
+    result: {
+      connection: expect.objectContaining({ id: 'connection-created', resource: 'pg-1' }),
+    },
   });
+  expect(integrated.consumerWire.startInterface).toHaveBeenCalledWith({
+    manager: 'owner',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+      username: 'orders_app',
+    },
+  });
+  expect(
+    vi
+      .mocked(integrated.consumerWire.sendRPC)
+      .mock.calls.some(([call]) => call.request === 'getResource'),
+  ).toBe(false);
   integrated.ownerView()?.unmount();
 });
 

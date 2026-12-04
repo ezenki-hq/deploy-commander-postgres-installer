@@ -32,13 +32,18 @@ function fakeWire() {
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResources')
         return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
+      if (request === 'getResource')
+        return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getConnections')
         return { ok: true, result: { items: [connection], limit: 50, offset: 0, total: 1 } };
       return { ok: false, error: new Error('unexpected') };
     }),
     startInterface: vi.fn(async () => ({
       wire: {} as Wire,
-      close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+      close: Promise.resolve({
+        ok: false,
+        error: { message: 'approval rejected', status: 499 },
+      }),
     })),
     sendToParent: vi.fn(),
     sendToChild: vi.fn(),
@@ -69,11 +74,16 @@ it('renders native selection and invokes the owner with simple settings', async 
     expect.objectContaining({
       manager: 'owner',
       metadata: expect.objectContaining({
-        purpose: 'createConnection',
-        settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
       }),
     }),
   );
+  expect(transport.calls.filter((call) => call.request === 'getResource')).toEqual([]);
 });
 
 it('uses the legacy owner approval request when settings are omitted', async () => {
@@ -152,7 +162,10 @@ it('does not apply a pending child after its settings context is replaced', asyn
     ).toBe(false),
   );
   created = true;
-  resolveChild({ ok: true, result: { kind: 'created', resourceId: 'pg-1', connectionId: 'late' } });
+  resolveChild({
+    ok: true,
+    result: { connection: { id: 'late', resource: 'pg-1' } },
+  });
   await waitFor(() => expect(transport.wire.sendRPC).toHaveBeenCalled());
   expect(onDataChange).not.toHaveBeenCalled();
 });
