@@ -400,16 +400,51 @@ describe('child App approval and failure states', () => {
     );
   });
 
-  it('returns a cancellation result for a rejected new connection block request exactly once', async () => {
+  it('creates an exact-username connection through the existing action and response', async () => {
     const client = childClient({
-      purpose: 'createConnection',
-      resourceId: 'resource-1',
-      settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
+      action: 'create-connection',
+      resource: 'resource-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+      username: 'orders_app',
     });
-    const createConnection = vi.fn(async (deps) => {
+    const result = { connection: { id: 'connection-1' } } as RPC.CreateConnection;
+    const createConnection = vi.fn(async (deps, request) => {
       const decision = await deps.requestApproval({
         ...createContext,
-        requestedUsername: 'orders_app',
+        requestedUsername: request.requestedUsername,
+      });
+      if (!decision.allowed)
+        throw new PostgresRequestError(499, 'PostgreSQL connection approval was rejected');
+      return result;
+    });
+    render(<App client={client} services={appServices({ createConnection })} />);
+    expect(await screen.findByText('orders_app')).toBeVisible();
+    expect(createConnection.mock.calls[0][1]).toMatchObject({ requestedUsername: 'orders_app' });
+    await userEvent.setup().click(screen.getByRole('button', { name: /^approve$/i }));
+    await waitFor(() =>
+      expect(client.wire.close).toHaveBeenCalledWith({
+        manager: 'postgres-manager',
+        ok: true,
+        result,
+      }),
+    );
+  });
+
+  it('closes a rejected exact-username create request with status 499 exactly once', async () => {
+    const client = childClient({
+      action: 'create-connection',
+      resource: 'resource-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+      username: 'orders_app',
+    });
+    const createConnection = vi.fn(async (deps, request) => {
+      const decision = await deps.requestApproval({
+        ...createContext,
+        requestedUsername: request.requestedUsername,
       });
       if (!decision.allowed)
         throw new PostgresRequestError(499, 'PostgreSQL connection approval was rejected');
@@ -421,8 +456,27 @@ describe('child App approval and failure states', () => {
     await waitFor(() => expect(client.wire.close).toHaveBeenCalledOnce());
     expect(client.wire.close).toHaveBeenCalledWith({
       manager: 'postgres-manager',
-      ok: true,
-      result: { kind: 'cancelled' },
+      ok: false,
+      error: {
+        message: 'PostgreSQL connection approval was rejected',
+        status: 499,
+      },
+    });
+  });
+
+  it('rejects the retired purpose-based create request envelope', async () => {
+    const client = childClient({
+      purpose: 'createConnection',
+      resourceId: 'resource-1',
+      settings: { mode: 'simple', database: 'orders' },
+    });
+    render(<App client={client} services={appServices()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unsupported postgresql action/i);
+    await userEvent.setup().click(screen.getByRole('button', { name: /^close$/i }));
+    expect(client.wire.close).toHaveBeenCalledWith({
+      manager: 'postgres-manager',
+      ok: false,
+      error: { message: 'Unsupported PostgreSQL action', status: 400 },
     });
   });
 

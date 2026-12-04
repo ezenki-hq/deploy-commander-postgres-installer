@@ -72,6 +72,25 @@ Other supported access requests are shown below, one request per line:
 { "action": "create-connection", "resource": "postgres-resource-id", "scope": "full", "superuser": true }
 ```
 
+Database creation may include an optional exact PostgreSQL login name on the same action:
+
+```json
+{
+  "action": "create-connection",
+  "resource": "postgres-resource-id",
+  "scope": "database",
+  "operation": "create",
+  "database": "orders",
+  "username": "orders_app"
+}
+```
+
+The owner validates and reserves this login before approval. `username` is supported only with
+`scope: "database"` and `operation: "create"`; it is rejected for generated-access choices,
+existing databases, and full access. Requests that omit it keep the generated-login behavior.
+Deploy the corrected PostgreSQL owner before a consumer sends this optional field. Exact usernames
+are not a separate request envelope or response format.
+
 When `scope` is `full`, omitting `superuser` means constrained access. Database access requires
 `operation` (`create` or `existing`) and a database name. Names must be non-empty, contain no
 NUL, not be `template0` or `template1`, and fit within 63 UTF-8 bytes. Callers may pass unrelated
@@ -435,10 +454,10 @@ data. Omit settings to use the documented owner approval contract: send
 `{ action: "create-connection", resource }` and receive `{ connection }`. This opens the owner's
 approval choices. `{ mode: "simple", database: "orders" }` requests fixed database access and an
 automatically generated login through the same action, with the database and create operation
-included in the metadata. A caller-supplied username uses the newer exact-login envelope and
-requires a compatible owner. The owner shows fixed choices read-only for approval and always
-generates the password. Optional caller labels follow the existing PostgreSQL label rules. Set
-`resourceId` to pin the picker to one accessible PostgreSQL resource.
+included in the metadata. An optional caller-supplied username is the top-level `username` field on
+that same action and requires the corrected owner. The owner shows fixed choices read-only for
+approval and always generates the password. Optional caller labels follow the existing PostgreSQL
+label rules. Set `resourceId` to pin the picker to one accessible PostgreSQL resource.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A

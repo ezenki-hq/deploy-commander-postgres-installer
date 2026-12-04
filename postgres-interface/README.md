@@ -25,9 +25,10 @@ The public child-interface request/result contract is documented in
 ## Standalone connection block release
 
 This repository also ships the PostgreSQL connection core and React, Vue, Svelte, and Angular
-adapters under `packages/`. The PostgreSQL manager owner must be built and deployed before
-consuming the new `{ purpose: "createConnection", resourceId, settings }` request envelope.
-Consumer package installation and the release script are documented in
+adapters under `packages/`. Generated-login connection blocks use the existing
+`{ action: "create-connection", resource }` owner contract. Exact caller-supplied usernames use
+the optional top-level `username` field on that same action and require the corrected PostgreSQL
+owner to be deployed first. Consumer package installation and the release script are documented in
 `docs/integrations/POSTGRES_MANAGER_INTERFACE_GUIDE.md` and the README in each package.
 
 Run `bash scripts/publish-connection-packages.sh --dry-run` to install, build, and pack all five

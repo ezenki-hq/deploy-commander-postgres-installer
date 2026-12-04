@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseCreateRequest,
-  parseConnectionBlockRequest,
   parseDeleteRequest,
   parseLinkRequest,
   parseUnlinkRequest,
@@ -49,6 +48,25 @@ describe('parseCreateRequest', () => {
     });
   });
 
+  it('accepts an exact username on a database create request', () => {
+    expect(
+      parseCreateRequest({
+        action: 'create-connection',
+        resource: 'r1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
+      }),
+    ).toEqual({
+      action: 'create-connection',
+      resourceId: 'r1',
+      requestedAccess: { scope: 'database', operation: 'create', database: 'orders' },
+      requestedUsername: 'orders_app',
+      labels: {},
+    });
+  });
+
   it.each([
     { action: 'create-connection' },
     { action: 'create-connection', resource: ' ' },
@@ -81,50 +99,47 @@ describe('parseCreateRequest', () => {
       expect.objectContaining({ status: 400 }),
     );
   });
-});
 
-describe('parseConnectionBlockRequest', () => {
-  it('supports an empty connection-block envelope for owner approval compatibility', () => {
-    expect(parseConnectionBlockRequest({ purpose: 'createConnection', resourceId: 'r1' })).toEqual({
-      action: 'create-connection',
-      resourceId: 'r1',
-      requestedAccess: null,
-      labels: {},
-    });
-  });
-  it('rejects the removed operator-configured named mode', () => {
+  it.each([
+    '',
+    ' ',
+    ' orders_app',
+    'orders_app ',
+    'postgres',
+    'pg_agent',
+    'dc_user_1',
+    'dc_admin_1',
+    'dc_db_1',
+    'a'.repeat(64),
+  ])('rejects invalid or protected requested username %j', (username) => {
     expect(() =>
-      parseConnectionBlockRequest({
-        purpose: 'createConnection',
-        resourceId: 'r1',
-        settings: { mode: 'operator-configured' },
+      parseCreateRequest({
+        action: 'create-connection',
+        resource: 'r1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username,
       }),
     ).toThrowError(expect.objectContaining({ status: 400 }));
   });
-  it('parses fixed database and optional exact login', () => {
-    expect(
-      parseConnectionBlockRequest({
-        purpose: 'createConnection',
-        resourceId: 'r1',
-        settings: { mode: 'simple', database: 'orders', username: 'orders_app' },
-      }),
-    ).toMatchObject({
-      requestedAccess: { scope: 'database', operation: 'create', database: 'orders' },
-      requestedUsername: 'orders_app',
-    });
-  });
-  it.each(['', 'postgres', 'pg_agent', 'dc_user_1', 'dc_admin_1', 'dc_db_1', 'a'.repeat(64)])(
-    'rejects protected username %s',
-    (username) => {
-      expect(() =>
-        parseConnectionBlockRequest({
-          purpose: 'createConnection',
-          resourceId: 'r1',
-          settings: { mode: 'simple', database: 'orders', username },
-        }),
-      ).toThrowError(expect.objectContaining({ status: 400 }));
+
+  it.each([
+    { action: 'create-connection', resource: 'r1', username: 'orders_app' },
+    { action: 'create-connection', resource: 'r1', scope: 'full', username: 'orders_app' },
+    {
+      action: 'create-connection',
+      resource: 'r1',
+      scope: 'database',
+      operation: 'existing',
+      database: 'orders',
+      username: 'orders_app',
     },
-  );
+  ])('rejects a requested username outside database creation %#', (metadata) => {
+    expect(() => parseCreateRequest(metadata)).toThrowError(
+      expect.objectContaining({ status: 400 }),
+    );
+  });
 });
 
 describe('parseLinkRequest', () => {

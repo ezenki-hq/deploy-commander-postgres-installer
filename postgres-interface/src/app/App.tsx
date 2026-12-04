@@ -9,7 +9,6 @@ import { TeardownDialog } from '../components/TeardownDialog';
 import { ActionButton } from '../components/ActionButton';
 import {
   parseCreateRequest,
-  parseConnectionBlockRequest,
   parseDeleteRequest,
   parseLinkRequest,
   parseUnlinkRequest,
@@ -253,11 +252,8 @@ export default function App({
         if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata))
           throw new PostgresRequestError(400, 'Invalid PostgreSQL manager request');
         const request = metadata as Record<string, unknown>;
-        if (request.action === 'create-connection' || request.purpose === 'createConnection') {
-          const isConnectionBlock = request.purpose === 'createConnection';
-          const parsed = isConnectionBlock
-            ? parseConnectionBlockRequest(request)
-            : parseCreateRequest(request);
+        if (request.action === 'create-connection') {
+          const parsed = parseCreateRequest(request);
           const deps: CreateConnectionDeps = {
             caller: client.caller,
             runTracker: tracker,
@@ -276,17 +272,7 @@ export default function App({
             metadata: parsed,
             requestedUsername: parsed.requestedUsername,
           });
-          client.wire.close({
-            manager: boot.managerId,
-            ok: true,
-            result: isConnectionBlock
-              ? {
-                  kind: 'created',
-                  resourceId: parsed.resourceId,
-                  connectionId: result.connection.id,
-                }
-              : result,
-          });
+          client.wire.close({ manager: boot.managerId, ok: true, result });
         } else if (request.action === 'delete-connection') {
           const parsed = parseDeleteRequest(request);
           const deps: DeleteConnectionDeps = {
@@ -332,24 +318,7 @@ export default function App({
           status,
           message,
         });
-        if (status === 499) {
-          const metadata = boot.metadata;
-          const isConnectionBlock =
-            typeof metadata === 'object' &&
-            metadata !== null &&
-            !Array.isArray(metadata) &&
-            (metadata as Record<string, unknown>).purpose === 'createConnection';
-          if (isConnectionBlock) {
-            if (!childClosed.current) {
-              childClosed.current = true;
-              client.wire.close({
-                manager: boot.managerId,
-                ok: true,
-                result: { kind: 'cancelled' },
-              });
-            }
-          } else closeFailure(status, message);
-        }
+        if (status === 499) closeFailure(status, message);
       }
     };
     void run();
