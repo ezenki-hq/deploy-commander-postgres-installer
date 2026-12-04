@@ -3,7 +3,7 @@
 Package: `@ezenki/deploy-commander-postgres-connection-svelte` (Svelte `>=5.20`, Manager SDK `^1.0.0`, installer interface `^0.8.1`).
 
 ```svelte
-<PostgresConnectionBlock {wire} {data} onDataChange={(next) => data = next} />
+<PostgresConnectionBlock {wire} {data} onDataChange={(next) => (data = next)} />
 ```
 
 Import `@ezenki/deploy-commander-manager-sdk-svelte/styles.css`. Controlled `data` is `{ connectionIds: string[] }`; `resourceId` can pin the owner. Omitted settings select operator-configured approval. Fixed mode uses `{ mode: 'simple', database: 'orders', username: 'orders_app' }`; omit username for an owner-generated login. Remove only clears the consumer’s selection.

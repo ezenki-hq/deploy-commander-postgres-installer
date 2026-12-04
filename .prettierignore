@@ -1,5 +1,12 @@
 **/node_modules
 **/dist
+**/out-tsc
 **/coverage
+**/artifacts
+**/artifacts-*
+**/*.tgz
+**/.env
+**/.env.*
+!**/.env.example
 docs/integrations/DEPLOY_COMMANDER_RUNNER_INTERFACE_GUIDE.md
 docs/integrations/MANAGER_INTERFACE_GUIDE.md
