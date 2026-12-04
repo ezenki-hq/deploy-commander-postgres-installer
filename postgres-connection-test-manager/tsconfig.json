@@ -7,10 +7,6 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "baseUrl": ".",
-    "paths": {
-      "@ezenki/deploy-commander-postgres-connection-core": ["../connection-core/src/index.ts"]
-    },
     "types": ["react", "react-dom", "vite/client"]
   },
   "include": ["src", "vite.config.ts"]

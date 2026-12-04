@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import type { Wire } from '@ezenki/deploy-commander-installer-interface';
 import { createWire } from '@ezenki/deploy-commander-installer-interface';
 import { ConfigurationSection } from '@ezenki/deploy-commander-manager-sdk-react';
-import { PostgresConnectionBlock } from '../../connection-react/src/index.js';
+import { PostgresConnectionBlock } from '@ezenki/deploy-commander-postgres-connection-react';
 import type {
   PostgresConnectionBlockData,
   PostgresConnectionSettings,
-} from '../../connection-react/src/index.js';
+} from '@ezenki/deploy-commander-postgres-connection-react';
 
 type Props = { embedded: boolean };
 type Settings = { mode: 'operator-configured' | 'simple'; database: string; username: string };

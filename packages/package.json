@@ -6,8 +6,7 @@
     "connection-react",
     "connection-vue",
     "connection-svelte",
-    "connection-angular",
-    "postgres-connection-test-manager"
+    "connection-angular"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
