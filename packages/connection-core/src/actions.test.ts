@@ -162,6 +162,125 @@ describe('createPostgresConnectionActions', () => {
     });
   });
 
+  it('stops listing resources after finding an exact ID for creation and restoration', async () => {
+    const match = resource('owner-postgres', 'owner-manager');
+    const calls: Array<{ request: string; payload: unknown }> = [];
+    const { wire } = recordingWire({
+      sendRPC: vi.fn(async ({ request, payload }: { request: string; payload: any }) => {
+        calls.push({ request, payload });
+        if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+        if (request === 'getResources') {
+          const offset = payload.offset ?? 0;
+          if (offset > 0) throw new Error('unexpected resource page after exact match');
+          return {
+            ok: true,
+            result: { items: [match], limit: 50, offset, total: 51 },
+          };
+        }
+        if (request === 'getConnection')
+          return {
+            ok: true,
+            result: {
+              connection: {
+                id: 'saved-connection',
+                manager: 'consumer-manager',
+                resource: 'owner-postgres',
+                external: false,
+                created_at: 'now',
+                updated_at: 'now',
+                labels: {},
+              },
+              config: {
+                id: 'saved-connection',
+                manager: 'consumer-manager',
+                resource: 'owner-postgres',
+                external: false,
+                created_at: 'now',
+                updated_at: 'now',
+                metadata: {},
+              },
+            },
+          };
+        return { ok: false, error: new Error(`unexpected ${request}`) };
+      }),
+      startInterface: vi.fn(async () => ({
+        wire: {} as Wire,
+        close: Promise.resolve({ ok: false, error: { status: 499, message: 'cancelled' } }),
+      })),
+    });
+    const actions = createPostgresConnectionActions(wire);
+
+    await expect(actions.getConnection('saved-connection')).resolves.toMatchObject({
+      id: 'saved-connection',
+    });
+    await expect(actions.requestConnection('owner-postgres')).resolves.toEqual({
+      kind: 'cancelled',
+    });
+    expect(calls.filter((call) => call.request === 'getResources')).toHaveLength(2);
+  });
+
+  it('rejects a connection page that reports more rows without returning any', async () => {
+    let timedOut = false;
+    const { wire } = recordingWire({
+      sendRPC: vi.fn(async ({ request }: { request: string }) => {
+        if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+        if (request === 'getConnections') {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (timedOut) return { ok: false, error: new Error('paging fixture stopped') };
+          return {
+            ok: true,
+            result: { items: [], limit: 50, offset: 0, total: 1 },
+          };
+        }
+        return { ok: false, error: new Error(`unexpected ${request}`) };
+      }),
+    });
+    const actions = createPostgresConnectionActions(wire);
+
+    await expect(
+      Promise.race([
+        actions.getConnections('owner-postgres'),
+        new Promise<never>((_resolve, reject) =>
+          setTimeout(() => {
+            timedOut = true;
+            reject(new Error('connection paging did not finish'));
+          }, 100),
+        ),
+      ]),
+    ).rejects.toThrow(/Malformed PostgreSQL connection response/);
+  });
+
+  it('does not expose connections for an ineligible configured pin', async () => {
+    const matchingConnection = {
+      id: 'saved-connection',
+      manager: 'consumer-manager',
+      resource: 'pinned-postgres',
+    };
+    const invalidResource = { ...resource('pinned-postgres', 'owner-manager'), external: true };
+    const { wire } = recordingWire(
+      {
+        sendRPC: vi.fn(async ({ request }: { request: string }) => {
+          if (request === 'getManager') return { ok: true, result: 'consumer-manager' };
+          if (request === 'getResources')
+            return {
+              ok: true,
+              result: { items: [invalidResource], limit: 50, offset: 0, total: 1 },
+            };
+          if (request === 'getConnections')
+            return {
+              ok: true,
+              result: { items: [matchingConnection], limit: 50, offset: 0, total: 1 },
+            };
+          return { ok: false, error: new Error(`unexpected ${request}`) };
+        }),
+      },
+      [invalidResource],
+    );
+    const actions = createPostgresConnectionActions(wire, { resourceId: 'pinned-postgres' });
+
+    await expect(actions.getConnections('pinned-postgres')).resolves.toEqual([]);
+  });
+
   it('stops resource paging after finding the requested ID', async () => {
     const rpcCalls: Array<{ request: string; payload: unknown }> = [];
     const { wire } = recordingWire({

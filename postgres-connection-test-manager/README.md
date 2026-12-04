@@ -4,7 +4,7 @@ This small manager exercises the PostgreSQL connection block against an owner ma
 
 This project is a separate Deploy Commander consumer. It uses local file dependencies for the React block and shared core so you can test them before publishing to npm.
 
-From this directory, bootstrap the packages workspace once with `npm ci --prefix ../packages`, then install the consumer with `npm ci`. Run `npm test` and `npm run format:check` as needed. Start the app locally with `npm run dev`.
+From this directory, bootstrap the packages workspace once with `npm ci --prefix ../packages`, then run `npm run prepare:local`. That builds the local packages and installs the consumer dependencies. Run `npm test` and `npm run format:check` as needed. Start the app locally with `npm run dev`.
 
 `npm run build` rebuilds the core and React packages in `../packages`, refreshes this consumer's local `file:` dependencies with `npm ci`, then type-checks and bundles the manager. The manifest and lockfile keep both connection packages as local `file:` dependencies. You do not need to publish them to npm to test this manager.
 

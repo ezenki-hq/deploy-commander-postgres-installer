@@ -92,7 +92,12 @@ export function createPostgresConnectionActions(
         limit: PAGE_SIZE,
         offset,
       });
-      if (page.offset !== offset || !Number.isSafeInteger(page.total) || page.total < offset)
+      if (
+        page.offset !== offset ||
+        !Number.isSafeInteger(page.total) ||
+        page.total < offset ||
+        (page.items.length === 0 && page.total > offset)
+      )
         throw new Error('Malformed PostgreSQL connection response');
       rows.push(
         ...page.items.filter((item) => item.resource === resourceId && item.manager === manager),
@@ -114,14 +119,28 @@ export function createPostgresConnectionActions(
       );
     },
     async getConnections(resourceId: string) {
-      return allConnections(resourceId, await currentManager());
+      const manager = await currentManager();
+      if (options.resourceId) {
+        if (options.resourceId !== resourceId) return [];
+        const resource = (await resources({ resourceId })).find(
+          (item) =>
+            item.type === 'postgres' &&
+            item.name === 'postgres' &&
+            !item.external &&
+            item.manager !== manager,
+        );
+        if (!resource) return [];
+      }
+      return allConnections(resourceId, manager);
     },
     async getConnection(id: string) {
       const manager = await currentManager();
       const connection = (await core.getConnection(id)).connection;
       if (connection.manager !== manager || !connection.resource)
         throw new Error('PostgreSQL connection is not authorized');
-      const resource = (await resources({ filters: { type: 'postgres' } })).find(
+      if (options.resourceId && options.resourceId !== connection.resource)
+        throw new Error('PostgreSQL resource is unavailable');
+      const resource = (await resources({ resourceId: connection.resource })).find(
         (item) => item.id === connection.resource && item.name === 'postgres',
       );
       if (!resource || resource.manager === manager)
@@ -131,7 +150,7 @@ export function createPostgresConnectionActions(
     async requestConnection(resourceId: string) {
       if (options.resourceId && options.resourceId !== resourceId)
         throw new Error('PostgreSQL resource is not available');
-      const resource = (await resources({ filters: { type: 'postgres' } })).find(
+      const resource = (await resources({ resourceId })).find(
         (row) =>
           row.id === resourceId &&
           row.type === 'postgres' &&

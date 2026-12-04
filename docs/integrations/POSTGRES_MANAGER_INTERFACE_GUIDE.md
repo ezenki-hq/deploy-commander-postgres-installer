@@ -85,7 +85,8 @@ Database creation may include an optional exact PostgreSQL login name on the sam
 }
 ```
 
-The owner validates and reserves this login before approval. `username` is supported only with
+The owner validates this login before approval and reserves the role during provisioning after
+approval. `username` is supported only with
 `scope: "database"` and `operation: "create"`; it is rejected for generated-access choices,
 existing databases, and full access. Requests that omit it keep the generated-login behavior.
 Deploy the corrected PostgreSQL owner before a consumer sends this optional field. Exact usernames
