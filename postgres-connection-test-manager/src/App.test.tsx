@@ -131,10 +131,48 @@ it('allows changing the fixed database and blocks an empty name', async () => {
 });
 
 it('allows selecting owner-configured access', async () => {
+  sendRPC.mockImplementation(async ({ request }) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' };
+    if (request === 'getResources')
+      return {
+        ok: true,
+        result: {
+          items: [
+            {
+              id: 'pg-1',
+              manager: 'owner',
+              agent: 'agent',
+              type: 'postgres',
+              name: 'postgres',
+              external: false,
+              created_at: 'now',
+              updated_at: 'now',
+            },
+          ],
+          limit: 50,
+          offset: 0,
+          total: 1,
+        },
+      };
+    if (request === 'getConnections')
+      return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } };
+    return { ok: false, error: new Error('unexpected') };
+  });
+  startInterface.mockResolvedValue({
+    close: Promise.resolve({ ok: true, result: { kind: 'cancelled' } }),
+  });
   render(<App embedded />);
   fireEvent.change(screen.getByLabelText('Request mode'), { target: { value: 'owner' } });
   expect((screen.getByLabelText('Request mode') as HTMLSelectElement).value).toBe('owner');
   expect(screen.queryByLabelText('Database')).toBeNull();
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
+  await waitFor(() =>
+    expect(startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: { action: 'create-connection', resource: 'pg-1' },
+    }),
+  );
 });
 
 it('shows a created connection and removes it from selection without deleting it', async () => {
