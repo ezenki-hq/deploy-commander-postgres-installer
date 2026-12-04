@@ -1,0 +1,23 @@
+# PostgreSQL connection request flows
+
+The React connection block supports three ways to supply a request. The consuming manager chooses when it renders the block.
+
+| React configuration                                        | What the user sees                                                                                                                                                                                        | What the block sends                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `request="prompt"`                                         | **Create PostgreSQL connection** opens a prompt in the block with **Database**, **Username (optional)**, **Continue**, and **Cancel**. Continue opens the PostgreSQL approval dialog.                     | The selected resource ID and the entered database and optional username.  |
+| `request={{ database: 'orders', username: 'orders_app' }}` | The consuming manager supplies the values from its own code or form. The block shows the connection picker and create action. Clicking create opens PostgreSQL approval immediately.                      | The selected resource ID and the supplied database and optional username. |
+| Omit `request`                                             | Clicking create immediately opens the PostgreSQL manager. The user makes the access and database choices there. For a new database, the owner dialog also lets the user enter an optional exact username. | Exactly `{ action: 'create-connection', resource }`.                      |
+
+The first two flows send `{ action: 'create-connection', resource, scope: 'database', operation: 'create', database }` with optional top-level `username` and existing optional `labels`. The owner shows the requested values for approval and creates the connection. When the user leaves the username blank, PostgreSQL generates it. The owner generates the password in every flow.
+
+The prompt starts with blank fields, requires a nonblank database, and makes no child call until the user continues. Cancel discards the draft. A change of wire, selected resource, pin, or request configuration invalidates the open prompt. The existing pending state and result checks apply after submission. A blank database supplied by the manager must fail clearly before a child opens. It must never cause the block to send the request with only an action and resource.
+
+For the third flow, keep the existing PostgreSQL access choices, approval, and result. The optional username is shown only for **Create a new database** in the owner dialog. Existing database and full access choices keep generating logins. Switching away from create clears the username draft. The owner validates the operator's username with the same rules as a caller-supplied exact username and provisions it through the same workflow. Requests with fixed access stay read-only in the approval dialog.
+
+## API and compatibility
+
+Use a single optional React `request` prop with a literal value to enable the prompt or a database object to supply values. Two independent props could both be present and leave precedence unclear. The single prop represents each new usage directly. Preserve the existing React `settings={{ mode: 'simple', database, username?, labels? }}` form as a compatibility alias. The new `request` prop takes precedence if both appear, and documentation uses the new prop. Vue, Svelte, and Angular keep their existing props and UI.
+
+The PostgreSQL interface keeps the existing action, top-level fields, successful `{ connection }` result, and status `499` for declined approval. The optional username entered in the owner dialog is local to the owner; the block's request in this flow contains no username. An older owner still handles all generated-login requests. Sending a username from the block requires the owner version that already accepts top-level `username`. Entering a username inside the owner dialog requires this update to the owner UI.
+
+Keep the standalone React test manager outside the package workspace with its local `file:` dependencies, package rebuild before publish, and Prettier configuration. It demonstrates all three flows. Preserve authorized resource discovery, pinning, connection verification, and selection. Use local builds and fixtures for verification. Live publishing and deployment require separate authorization.
