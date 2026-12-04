@@ -19,6 +19,7 @@ export function CreateConnectionDialog({
       : (context.databaseNames[0] ?? ''),
   );
   const [newDatabaseName, setNewDatabaseName] = useState('');
+  const [requestedUsername, setRequestedUsername] = useState('');
   const [operation, setOperation] = useState<'create' | 'existing'>(
     context.requestedAccess?.scope === 'database' ? context.requestedAccess.operation : 'create',
   );
@@ -35,11 +36,27 @@ export function CreateConnectionDialog({
   const access: AccessRequest =
     scope === 'database' ? { scope, operation, database } : { scope, superuser };
   const canApprove = fixed !== null || scope === 'full' || database.trim() !== '';
+  const changeScope = (nextScope: 'database' | 'full') => {
+    setScope(nextScope);
+    setRequestedUsername('');
+  };
+  const changeOperation = (nextOperation: 'create' | 'existing') => {
+    setOperation(nextOperation);
+    setRequestedUsername('');
+  };
   return (
     <ApprovalDialog
       title="Approve PostgreSQL connection"
       onReject={() => onDecision({ allowed: false })}
-      onApprove={() => onDecision({ allowed: true, access })}
+      onApprove={() =>
+        onDecision({
+          allowed: true,
+          access,
+          ...(fixed === null && scope === 'database' && operation === 'create' && requestedUsername
+            ? { requestedUsername }
+            : {}),
+        })
+      }
       approveDisabled={!canApprove}
     >
       <p className="leading-6">
@@ -71,7 +88,7 @@ export function CreateConnectionDialog({
             <select
               className="rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={scope}
-              onChange={(event) => setScope(event.target.value as 'database' | 'full')}
+              onChange={(event) => changeScope(event.target.value as 'database' | 'full')}
             >
               <option value="database">Database</option>
               <option value="full">Full access</option>
@@ -84,21 +101,31 @@ export function CreateConnectionDialog({
                 <select
                   className="rounded-lg border border-slate-300 bg-white px-3 py-2"
                   value={operation}
-                  onChange={(event) => setOperation(event.target.value as 'create' | 'existing')}
+                  onChange={(event) => changeOperation(event.target.value as 'create' | 'existing')}
                 >
                   <option value="create">Create a new database</option>
                   <option value="existing">Use existing database</option>
                 </select>
               </label>
               {operation === 'create' ? (
-                <label className="grid gap-2 font-medium text-slate-800">
-                  <span>New database name</span>
-                  <input
-                    className="rounded-lg border border-slate-300 px-3 py-2"
-                    value={newDatabaseName}
-                    onChange={(event) => setNewDatabaseName(event.target.value)}
-                  />
-                </label>
+                <>
+                  <label className="grid gap-2 font-medium text-slate-800">
+                    <span>New database name</span>
+                    <input
+                      className="rounded-lg border border-slate-300 px-3 py-2"
+                      value={newDatabaseName}
+                      onChange={(event) => setNewDatabaseName(event.target.value)}
+                    />
+                  </label>
+                  <label className="grid gap-2 font-medium text-slate-800">
+                    <span>PostgreSQL username (optional)</span>
+                    <input
+                      className="rounded-lg border border-slate-300 px-3 py-2"
+                      value={requestedUsername}
+                      onChange={(event) => setRequestedUsername(event.target.value)}
+                    />
+                  </label>
+                </>
               ) : (
                 <>
                   <label className="grid gap-2 font-medium text-slate-800">

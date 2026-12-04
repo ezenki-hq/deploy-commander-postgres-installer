@@ -432,6 +432,59 @@ describe('child App approval and failure states', () => {
     );
   });
 
+  it('lets the operator enter an optional username for an unconfigured create request', async () => {
+    const client = childClient({ action: 'create-connection', resource: 'resource-1' });
+    const createConnection = vi.fn(async (deps, request) => {
+      const decision = await deps.requestApproval({
+        callingManagerId: request.callingManagerId,
+        requestedAccess: request.metadata.requestedAccess,
+        callerLabels: request.metadata.labels,
+        databaseNames: [],
+      });
+      expect(decision).toMatchObject({
+        allowed: true,
+        access: { scope: 'database', operation: 'create', database: 'orders' },
+        requestedUsername: 'orders_app',
+      });
+      return { connection: { id: 'connection-1' } } as RPC.CreateConnection;
+    });
+    render(<App client={client} services={appServices({ createConnection })} />);
+    const user = userEvent.setup();
+
+    const database = await screen.findByLabelText('New database name');
+    await user.type(database, 'orders');
+    await user.type(screen.getByLabelText('PostgreSQL username (optional)'), 'orders_app');
+    await user.click(screen.getByRole('button', { name: /^approve$/i }));
+
+    await waitFor(() => expect(createConnection).toHaveBeenCalledOnce());
+    expect(client.wire.close).toHaveBeenCalledWith({
+      manager: 'postgres-manager',
+      ok: true,
+      result: { connection: { id: 'connection-1' } },
+    });
+  });
+
+  it('clears the owner username draft when changing database access mode', async () => {
+    const client = childClient({ action: 'create-connection', resource: 'resource-1' });
+    const createConnection = vi.fn(async (deps) => {
+      await deps.requestApproval({
+        callingManagerId: 'consumer-1',
+        requestedAccess: null,
+        callerLabels: {},
+        databaseNames: ['orders'],
+      });
+      return { connection: { id: 'connection-1' } } as RPC.CreateConnection;
+    });
+    render(<App client={client} services={appServices({ createConnection })} />);
+    const user = userEvent.setup();
+
+    const username = await screen.findByLabelText('PostgreSQL username (optional)');
+    await user.type(username, 'orders_app');
+    await user.selectOptions(screen.getByLabelText('Database action'), 'existing');
+    await user.selectOptions(screen.getByLabelText('Database action'), 'create');
+    expect(screen.getByLabelText('PostgreSQL username (optional)')).toHaveValue('');
+  });
+
   it('closes a rejected exact-username create request with status 499 exactly once', async () => {
     const client = childClient({
       action: 'create-connection',

@@ -294,6 +294,64 @@ describe('createPostgresConnection', () => {
     expect(start.metadata).toMatchObject({ values_version: 1 });
   });
 
+  it('uses the username selected in owner approval for a database create', async () => {
+    const { deps } = createDeps({
+      requestApproval: vi.fn().mockResolvedValue({
+        allowed: true,
+        access: { scope: 'database', operation: 'create', database: 'orders' },
+        requestedUsername: 'orders_app',
+      }),
+      runTracker: {
+        startAndWait: vi.fn().mockRejectedValue(new RunFailedError('run-1', 'role-collision')),
+        dispose: vi.fn(),
+      },
+    });
+    const unconfiguredRequest = {
+      ...request,
+      metadata: { ...request.metadata, requestedAccess: null },
+    };
+
+    await expect(createPostgresConnection(deps, unconfiguredRequest)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    expect(deps.runTracker.startAndWait).toHaveBeenCalledWith(
+      expect.objectContaining({ secrets: expect.objectContaining({ USERNAME: 'orders_app' }) }),
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it.each([
+    [
+      'a protected username',
+      { scope: 'database', operation: 'create', database: 'orders' },
+      'pg_reserved',
+    ],
+    [
+      'an existing database',
+      { scope: 'database', operation: 'existing', database: 'orders' },
+      'orders_app',
+    ],
+  ])('rejects %s from owner approval before starting a run', async (_label, access, username) => {
+    const { deps } = createDeps({
+      requestApproval: vi.fn().mockResolvedValue({
+        allowed: true,
+        access,
+        requestedUsername: username,
+      }),
+    });
+    const unconfiguredRequest = {
+      ...request,
+      metadata: { ...request.metadata, requestedAccess: null },
+    };
+
+    await expect(createPostgresConnection(deps, unconfiguredRequest)).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(deps.runTracker.startAndWait).not.toHaveBeenCalled();
+  });
+
   it('creates a distinct group-scoped login when another group has the same access', async () => {
     const groupRequest = {
       ...request,

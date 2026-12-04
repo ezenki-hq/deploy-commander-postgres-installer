@@ -7,7 +7,11 @@ import {
 } from '../domain/credentials';
 import { PostgresRequestError } from '../domain/errors';
 import { databaseOrigin, type DatabaseOrigin } from '../domain/labels';
-import type { AccessRequest, ParsedCreateRequest } from '../domain/requests';
+import {
+  parseRequestedUsername,
+  type AccessRequest,
+  type ParsedCreateRequest,
+} from '../domain/requests';
 import {
   findCompatibleConnection,
   listResourceConnectionSummaries,
@@ -33,7 +37,8 @@ export type CreateApprovalContext = {
   requestedUsername?: string;
 };
 
-export type CreateApprovalDecision = { allowed: false } | { allowed: true; access: AccessRequest };
+export type CreateApprovalDecision =
+  { allowed: false } | { allowed: true; access: AccessRequest; requestedUsername?: string };
 
 export type CreateConnectionRequest = {
   currentManagerId: string;
@@ -153,6 +158,12 @@ export async function createPostgresConnection(
     throw new PostgresRequestError(499, 'PostgreSQL connection approval was rejected');
 
   const access = decision.access;
+  let requestedUsername = request.requestedUsername ?? request.metadata.requestedUsername;
+  if (request.metadata.requestedAccess === null && decision.requestedUsername !== undefined) {
+    if (access.scope !== 'database' || access.operation !== 'create')
+      throw new PostgresRequestError(400, 'A requested login requires database creation');
+    requestedUsername = parseRequestedUsername(decision.requestedUsername);
+  }
   const refreshed = await installedState(
     deps.caller,
     request.currentManagerId,
@@ -162,7 +173,6 @@ export async function createPostgresConnection(
   const origin = selectOrigin(access, peers);
   const expectedLabels = request.metadata.labels;
   const groupId = expectedLabels.custom_deployer_group_id;
-  const requestedUsername = request.requestedUsername ?? request.metadata.requestedUsername;
   const exactLogin = requestedUsername
     ? await exactLoginIdentity(
         {

@@ -118,7 +118,7 @@ function parseDatabase(value: unknown): string {
 
 const INTERNAL_ROLE_PREFIXES = ['pg_', 'dc_admin_', 'dc_db_', 'dc_user_'] as const;
 
-function parseRequestedUsername(value: unknown): string {
+export function parseRequestedUsername(value: unknown): string {
   if (
     typeof value !== 'string' ||
     value.trim() !== value ||
