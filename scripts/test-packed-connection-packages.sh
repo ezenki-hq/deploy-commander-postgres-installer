@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 artifacts="${1:-$repo_root/packages/artifacts}"
+baseline="0787c5bbc2901c7ed56e907dff68e7248be3df90"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -15,7 +16,14 @@ for framework in react vue svelte angular; do
   npm init --yes >/dev/null
   case "$framework" in
     react)
-      npm install --no-audit --no-fund "$core" "$adapter" react@^19 react-dom@^19 @types/react@^19 @types/react-dom@^19 typescript@~5.9 vite@^6 @ezenki/deploy-commander-manager-sdk-react@^1.0.0 @ezenki/deploy-commander-installer-interface@^0.8.1
+      npm install --package-lock-only --no-audit --no-fund \
+        "$core" "$adapter" \
+        react@^19 react-dom@^19 @types/react@^19 @types/react-dom@^19 \
+        typescript@~5.9 vite@^6 @vitejs/plugin-react@^5 vitest@^5 jsdom@^26 \
+        @testing-library/react@^16 @testing-library/user-event@^14 \
+        @ezenki/deploy-commander-manager-sdk-react@^1.0.0 \
+        @ezenki/deploy-commander-installer-interface@^0.8.1
+      npm ci --no-audit --no-fund
       cat >index.html <<'HTML'
 <div id="root"></div><script type="module" src="/src/main.tsx"></script>
 HTML
@@ -31,6 +39,23 @@ TSX
 JSON
       npx tsc -p tsconfig.json
       npx vite build
+
+      git -C "$repo_root" archive "$baseline" postgres-interface | tar -x -C "$fixture"
+      mkdir -p packages/connection-react/src
+      cp "$repo_root/packages/connection-react/src/connectionBlock.integration.test.tsx" \
+        packages/connection-react/src/connectionBlock.integration.test.tsx
+      cat >vite.config.ts <<'VITE'
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: { dedupe: ['react', 'react-dom'] },
+  test: { environment: 'jsdom' },
+});
+VITE
+      npx vitest run packages/connection-react/src/connectionBlock.integration.test.tsx \
+        -t 'round-trips a fixed database'
       ;;
     vue)
       npm install --no-audit --no-fund "$core" "$adapter" vue@^3.5 @vitejs/plugin-vue@^5 vite@^6 vue-tsc@^2 typescript@~5.9 @ezenki/deploy-commander-manager-sdk-vue@^1.0.0 @ezenki/deploy-commander-installer-interface@^0.8.1

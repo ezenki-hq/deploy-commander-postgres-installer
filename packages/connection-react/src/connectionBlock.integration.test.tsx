@@ -7,7 +7,7 @@ import App from '../../../postgres-interface/src/app/App.js';
 import type { InterfaceClient } from '../../../postgres-interface/src/platform/interfaceClient.js';
 import { createPostgresConnection } from '../../../postgres-interface/src/workflows/createConnection.js';
 import { fakeCaller } from '../../../postgres-interface/src/test/fakes.js';
-import { PostgresConnectionBlock } from './index.js';
+import { PostgresConnectionBlock } from '@ezenki/deploy-commander-postgres-connection-react';
 
 afterEach(cleanup);
 
@@ -115,6 +115,8 @@ function makeIntegratedWire() {
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResources')
         return { ok: true, result: { items: [ownerResource], limit: 50, offset: 0, total: 1 } };
+      if (request === 'getResource')
+        return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getConnections')
         return {
           ok: true,
@@ -236,49 +238,73 @@ it('uses the legacy owner approval request and returns no selection when the own
   integrated.ownerView()?.unmount();
 });
 
-it('round-trips a fixed database with an owner-generated login', async () => {
-  const integrated = makeIntegratedWire();
-  const onDataChange = vi.fn();
-  render(
-    <PostgresConnectionBlock
-      wire={integrated.consumerWire}
-      data={{ connectionIds: [] }}
-      settings={{ mode: 'simple', database: 'orders' }}
-      onDataChange={onDataChange}
-    />,
-  );
-  await screen.findByRole('option', { name: 'postgres' });
-  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
-  expect(
-    await screen.findByRole('dialog', { name: /approve postgresql connection/i }),
-  ).toBeTruthy();
-  expect(screen.getByText('create database orders')).toBeTruthy();
-  expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
-    false,
-  );
-  await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-  await waitFor(() =>
-    expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] }),
-  );
-  const options = integrated.runOptions[0] as any;
-  expect(options.secrets.USERNAME).toMatch(/^dc_user_[0-9a-f]{32}$/);
-  expect(options.secrets.PASSWORD).toBeTypeOf('string');
-  expect(options.metadata.connections.create[0].metadata).not.toHaveProperty('login_fingerprint');
-  expect(integrated.consumerWire.startInterface).toHaveBeenCalledExactlyOnceWith({
-    manager: 'owner',
-    metadata: {
-      action: 'create-connection',
-      resource: 'pg-1',
-      scope: 'database',
-      operation: 'create',
-      database: 'orders',
-    },
-  });
-  expect(integrated.ownerWire.close).toHaveBeenCalledWith({
-    manager: 'owner',
-    ok: true,
-    result: { connection: expect.objectContaining({ id: 'connection-created', resource: 'pg-1' }) },
-  });
-  expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] });
-  integrated.ownerView()?.unmount();
-});
+it.each([
+  ['unpinned', undefined],
+  ['pinned', 'pg-1'],
+])(
+  'round-trips a fixed database with an owner-generated login (%s)',
+  async (_label, resourceId) => {
+    const integrated = makeIntegratedWire();
+    const onDataChange = vi.fn();
+    render(
+      <PostgresConnectionBlock
+        wire={integrated.consumerWire}
+        resourceId={resourceId}
+        data={{ connectionIds: [] }}
+        settings={{ mode: 'simple', database: 'orders' }}
+        onDataChange={onDataChange}
+      />,
+    );
+    await screen.findByRole('option', { name: 'postgres' });
+    fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+    expect(
+      await screen.findByRole('dialog', { name: /approve postgresql connection/i }),
+    ).toBeTruthy();
+    expect(screen.getByText('create database orders')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(integrated.consumerWire.startInterface).toHaveBeenCalledExactlyOnceWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+      },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() =>
+      expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] }),
+    );
+    const options = integrated.runOptions[0] as any;
+    expect(options.secrets.USERNAME).toMatch(/^dc_user_[0-9a-f]{32}$/);
+    expect(options.secrets.PASSWORD).toBeTypeOf('string');
+    expect(options.metadata.connections.create[0].metadata).not.toHaveProperty('login_fingerprint');
+    expect(integrated.consumerWire.startInterface).toHaveBeenCalledExactlyOnceWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-1',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+      },
+    });
+    expect(integrated.ownerWire.close).toHaveBeenCalledWith({
+      manager: 'owner',
+      ok: true,
+      result: {
+        connection: expect.objectContaining({ id: 'connection-created', resource: 'pg-1' }),
+      },
+    });
+    expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] });
+    expect(
+      vi
+        .mocked(integrated.consumerWire.sendRPC)
+        .mock.calls.filter(([call]) => call.request === 'getResource'),
+    ).toEqual([]);
+    integrated.ownerView()?.unmount();
+  },
+);
