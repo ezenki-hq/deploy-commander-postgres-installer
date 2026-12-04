@@ -24,18 +24,24 @@ const connection = {
   updated_at: 'now',
   labels: {},
 };
-function fakeWire() {
+function fakeWire(resources = [resource], connections = [connection]) {
   const calls: Array<{ request: string; payload: unknown }> = [];
   const wire = {
     sendRPC: vi.fn(async ({ request, payload }: { request: string; payload: unknown }) => {
       calls.push({ request, payload });
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResources')
-        return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
+        return {
+          ok: true,
+          result: { items: resources, limit: 50, offset: 0, total: resources.length },
+        };
       if (request === 'getResource')
         return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getConnections')
-        return { ok: true, result: { items: [connection], limit: 50, offset: 0, total: 1 } };
+        return {
+          ok: true,
+          result: { items: connections, limit: 50, offset: 0, total: connections.length },
+        };
       return { ok: false, error: new Error('unexpected') };
     }),
     startInterface: vi.fn(async () => ({
@@ -155,17 +161,49 @@ it('does not apply a pending child after its settings context is replaced', asyn
   await fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   await waitFor(() => expect(transport.wire.startInterface).toHaveBeenCalledOnce());
   await view.rerender({ ...props, settings: { mode: 'simple', database: 'ledger' } });
+  expect(
+    (screen.getByRole('button', { name: 'Create PostgreSQL connection' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  created = true;
+  resolveChild({
+    ok: true,
+    result: { connection: { id: 'late', resource: 'pg-1' } },
+  });
   await waitFor(() =>
     expect(
       (screen.getByRole('button', { name: 'Create PostgreSQL connection' }) as HTMLButtonElement)
         .disabled,
     ).toBe(false),
   );
-  created = true;
-  resolveChild({
-    ok: true,
-    result: { connection: { id: 'late', resource: 'pg-1' } },
-  });
-  await waitFor(() => expect(transport.wire.sendRPC).toHaveBeenCalled());
   expect(onDataChange).not.toHaveBeenCalled();
+});
+
+it('keeps the second resource selected after the request changes', async () => {
+  const { wire } = fakeWire([resource, { ...resource, id: 'pg-2' }], []);
+  const props = { wire, data: { connectionIds: [] }, onDataChange: vi.fn() };
+  const view = render(PostgresConnectionBlock, { props });
+  const picker = screen.getByLabelText('PostgreSQL resource') as HTMLSelectElement;
+  await waitFor(() => expect(picker.value).toBe('pg-1'));
+  await fireEvent.change(picker, { target: { value: 'pg-2' } });
+  await waitFor(() => expect(picker.disabled).toBe(false));
+  await view.rerender({
+    ...props,
+    settings: { mode: 'simple', database: 'ledger', username: 'ledger_app' },
+  });
+  expect(picker.value).toBe('pg-2');
+  await fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  await waitFor(() =>
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-2',
+        scope: 'database',
+        operation: 'create',
+        database: 'ledger',
+        username: 'ledger_app',
+      },
+    }),
+  );
 });

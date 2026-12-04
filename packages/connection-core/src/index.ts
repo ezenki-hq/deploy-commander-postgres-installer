@@ -219,21 +219,51 @@ export function createPostgresConnectionBlockController(
 ): PostgresConnectionBlockController {
   let active: ConnectionSelectionController | undefined;
   let activeWire: Wire | undefined;
-  let activeKey = '';
-  let activeRequest: PostgresDatabaseRequest | undefined;
-  let creating = false;
+  let activePin: string | undefined;
+  let configuredSettings: PostgresConnectionSettings | undefined;
+  let settingsKey: string | undefined;
+  let settingsRevision = 0;
+  let attempt: { request: PostgresDatabaseRequest | undefined; revision: number } | undefined;
   return {
     configure(configuration: PostgresConnectionBlockConfiguration) {
-      const key = JSON.stringify({
-        resourceId: configuration.resourceId,
-        settings: configuration.settings,
-      });
-      if (!active || activeWire !== configuration.wire || activeKey !== key) {
+      configuredSettings = configuration.settings;
+      const labels = configuredSettings?.labels ?? {};
+      const key = configuredSettings
+        ? JSON.stringify([
+            configuredSettings.database,
+            configuredSettings.username,
+            Object.keys(labels)
+              .sort()
+              .map((name) => [name, labels[name]]),
+          ])
+        : undefined;
+      if (settingsKey !== key) {
+        settingsKey = key;
+        settingsRevision++;
+      }
+      if (!active || activeWire !== configuration.wire || activePin !== configuration.resourceId) {
         active?.dispose();
         activeWire = configuration.wire;
-        activeKey = key;
+        activePin = configuration.resourceId;
+        const actions = createPostgresConnectionActions(configuration.wire, {
+          resourceId: activePin,
+        });
         active = createConnectionSelectionController(
-          createPostgresConnectionActions(configuration.wire, configuration, () => activeRequest),
+          {
+            ...actions,
+            async requestConnection(resourceId) {
+              const submitted = attempt;
+              if (!submitted) return { kind: 'cancelled' };
+              try {
+                const result = await actions.requestConnection(resourceId, submitted.request);
+                if (submitted.revision === settingsRevision) return result;
+              } catch (error) {
+                if (submitted.revision === settingsRevision) throw error;
+              }
+              // The child used older settings. Keep the picker and discard its result.
+              return { kind: 'cancelled' };
+            },
+          },
           onStateChange,
         );
       }
@@ -256,13 +286,17 @@ export function createPostgresConnectionBlockController(
       active?.remove(id);
     },
     create(request) {
-      if (!active || creating) return Promise.resolve();
+      if (!active || attempt) return Promise.resolve();
       const controller = active;
-      activeRequest = request;
-      creating = true;
+      const values = request ?? configuredSettings;
+      attempt = {
+        request: values
+          ? { ...values, ...(values.labels ? { labels: { ...values.labels } } : {}) }
+          : undefined,
+        revision: settingsRevision,
+      };
       return Promise.resolve(controller.create()).finally(() => {
-        activeRequest = undefined;
-        creating = false;
+        attempt = undefined;
       });
     },
     delete(id) {
@@ -272,7 +306,9 @@ export function createPostgresConnectionBlockController(
       active?.dispose();
       active = undefined;
       activeWire = undefined;
-      activeKey = '';
+      activePin = undefined;
+      configuredSettings = undefined;
+      settingsKey = undefined;
     },
   };
 }

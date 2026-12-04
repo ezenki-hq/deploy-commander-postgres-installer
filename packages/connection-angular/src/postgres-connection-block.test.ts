@@ -29,16 +29,22 @@ const connection = {
   updated_at: 'now',
   labels: {},
 };
-function fakeWire() {
+function fakeWire(resources = [resource], connections = [connection]) {
   const wire = {
     sendRPC: vi.fn(async ({ request }: { request: string }) => {
       if (request === 'getManager') return { ok: true, result: 'consumer' };
       if (request === 'getResource')
         return { ok: false, error: new Error('private getResource is forbidden') };
       if (request === 'getResources')
-        return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
+        return {
+          ok: true,
+          result: { items: resources, limit: 50, offset: 0, total: resources.length },
+        };
       if (request === 'getConnections')
-        return { ok: true, result: { items: [connection], limit: 50, offset: 0, total: 1 } };
+        return {
+          ok: true,
+          result: { items: connections, limit: 50, offset: 0, total: connections.length },
+        };
       return { ok: false, error: new Error('unexpected') };
     }),
     startInterface: vi.fn(async () => ({
@@ -157,15 +163,58 @@ it('ignores a pending owner response after settings change', async () => {
   await vi.waitFor(() => expect(wire.startInterface).toHaveBeenCalledOnce());
   fixture.componentRef.setInput('settings', { mode: 'simple', database: 'ledger' });
   fixture.detectChanges(false);
-  await vi.waitFor(() =>
-    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-1', loading: false }),
-  );
   created = true;
   resolveChild({
     ok: true,
     result: { connection: { id: 'late', resource: 'pg-1' } },
   });
   await pending;
+  await vi.waitFor(() =>
+    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-1', loading: false }),
+  );
   expect(onChange).not.toHaveBeenCalled();
+  fixture.destroy();
+});
+
+it('keeps the second resource selected after the request changes', async () => {
+  await TestBed.configureTestingModule({ imports: [PostgresConnectionBlock] }).compileComponents();
+  const fixture = TestBed.createComponent(PostgresConnectionBlock);
+  const wire = fakeWire([resource, { ...resource, id: 'pg-2' }], []);
+  fixture.componentRef.setInput('wire', wire);
+  fixture.componentRef.setInput('data', { connectionIds: [] });
+  fixture.detectChanges(false);
+  await vi.waitFor(() =>
+    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-1', loading: false }),
+  );
+  fixture.detectChanges(false);
+  const root: HTMLElement = fixture.nativeElement;
+  const picker = root.querySelector<HTMLSelectElement>('select')!;
+  expect(Array.from(picker.options, (option) => option.value)).toContain('pg-2');
+  picker.value = 'pg-2';
+  picker.dispatchEvent(new Event('change'));
+  await vi.waitFor(() =>
+    expect(fixture.componentInstance.state).toMatchObject({ resourceId: 'pg-2', loading: false }),
+  );
+  fixture.componentRef.setInput('settings', {
+    mode: 'simple',
+    database: 'ledger',
+    username: 'ledger_app',
+  });
+  fixture.detectChanges(false);
+  expect(picker.value).toBe('pg-2');
+  root.querySelector('button')!.click();
+  await vi.waitFor(() =>
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner',
+      metadata: {
+        action: 'create-connection',
+        resource: 'pg-2',
+        scope: 'database',
+        operation: 'create',
+        database: 'ledger',
+        username: 'ledger_app',
+      },
+    }),
+  );
   fixture.destroy();
 });

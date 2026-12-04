@@ -1,4 +1,13 @@
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  inject,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import type { Wire } from '@ezenki/deploy-commander-installer-interface';
 import { createPostgresConnectionBlockController } from '@ezenki/deploy-commander-postgres-connection-core';
@@ -72,7 +81,11 @@ export class PostgresConnectionBlock implements OnChanges, OnDestroy {
     loading: true,
     status: { kind: 'loading' },
   };
-  controller = createPostgresConnectionBlockController((next) => (this.state = next));
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  controller = createPostgresConnectionBlockController((next) => {
+    this.state = next;
+    this.changeDetector.markForCheck();
+  });
   ngOnChanges() {
     this.controller.configure({
       wire: this.wire,
