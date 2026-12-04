@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build",
+    "prepare:local": "npm run build --prefix ../packages/connection-core && npm run build --prefix ../packages/connection-react && npm ci",
+    "build": "npm run prepare:local && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "publish:manager": "deploy-commander publish",
-    "deploy": "npm run build && npm run publish:manager",
+    "publish:manager": "npm run build && deploy-commander publish",
+    "deploy": "npm run publish:manager",
     "format": "prettier --config .prettierrc.json --ignore-path .prettierignore --write .",
     "format:check": "prettier --config .prettierrc.json --ignore-path .prettierignore --check ."
   },
