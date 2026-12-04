@@ -12,6 +12,18 @@ controller.configure({ wire, data: { connectionIds }, onDataChange });
 // On teardown: controller.dispose()
 ```
 
-Omit `settings` to use the documented owner approval flow (`{ action: 'create-connection', resource }`) and receive its `{ connection }` response. Use `{ mode: 'simple', database: 'orders', labels?: {...} }` to request a fixed database with an owner-generated login through `{ action: 'create-connection', resource, scope: 'database', operation: 'create', database }`. Set an explicit `username` only when the owner supports the newer exact-login envelope. A pinned resource can be supplied as `resourceId`.
+Omit `settings` to use the documented owner approval flow (`{ action: 'create-connection', resource }`) and receive its `{ connection }` response. A fixed database with an owner-generated login uses:
+
+```ts
+controller.configure({
+  wire,
+  resourceId: 'postgres-resource-id', // optional pin
+  settings: { mode: 'simple', database: 'orders' },
+  data: { connectionIds },
+  onDataChange,
+});
+```
+
+This sends the existing `create-connection` action with database access fields and works with the existing PostgreSQL owner. An optional `settings.username` is sent as top-level `username` on that same action; exact usernames require the corrected owner to be deployed first.
 
 The core checks manager ownership, PostgreSQL resource type, caller-scoped connections, and the child result before returning a created selection. Removing an ID changes selection only; it does not delete the owner’s role or database.

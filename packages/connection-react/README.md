@@ -9,6 +9,8 @@ import '@ezenki/deploy-commander-manager-sdk-react/styles.css';
 <PostgresConnectionBlock wire={wire} data={data} onDataChange={setData} />;
 ```
 
-Controlled data is `{ connectionIds: string[] }`. Add `resourceId="resource-id"` to pin a PostgreSQL owner. Omitted `settings` opens the existing owner approval flow through the documented `{ action: 'create-connection', resource }` request and `{ connection }` response. For a fixed database with an owner-generated login use `settings={{ mode: 'simple', database: 'orders' }}`. Explicit usernames use the newer exact-login envelope and require a compatible owner. The block provides discovery, selection, create, and remove controls. Remove only changes the parent’s selected IDs.
+Controlled data is `{ connectionIds: string[] }`. A fixed database with an owner-generated login uses `settings={{ mode: 'simple', database: 'orders' }}`; optionally set `resourceId="postgres-resource-id"` to pin discovery. This sends the existing `create-connection` action and works with the existing PostgreSQL owner. Omitted `settings` opens the owner's approval choices through `{ action: 'create-connection', resource }` and receives `{ connection }`.
 
-The compatible owner must be deployed before consuming this package. Exact login creation reserves the requested role with `NOLOGIN`; a matching interrupted reservation can resume. Existing unmanaged roles or another logical claim produce a sanitized conflict. Provisioning uses run secrets and persists the `USERNAME` and `PASSWORD` connection secrets.
+An optional `settings.username` is sent as top-level `username` on that same action. Deploy the corrected PostgreSQL owner before requesting an exact username. The block provides discovery, selection, create, and remove controls. Remove only changes the parent’s selected IDs.
+
+For exact usernames, the corrected owner reserves the requested role with `NOLOGIN`; a matching interrupted reservation can resume. Existing unmanaged roles or another logical claim produce a sanitized conflict. Provisioning uses run secrets and persists the `USERNAME` and `PASSWORD` connection secrets.

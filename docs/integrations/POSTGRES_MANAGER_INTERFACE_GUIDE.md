@@ -454,10 +454,11 @@ data. Omit settings to use the documented owner approval contract: send
 `{ action: "create-connection", resource }` and receive `{ connection }`. This opens the owner's
 approval choices. `{ mode: "simple", database: "orders" }` requests fixed database access and an
 automatically generated login through the same action, with the database and create operation
-included in the metadata. An optional caller-supplied username is the top-level `username` field on
-that same action and requires the corrected owner. The owner shows fixed choices read-only for
-approval and always generates the password. Optional caller labels follow the existing PostgreSQL
-label rules. Set `resourceId` to pin the picker to one accessible PostgreSQL resource.
+included in the metadata. This generated-login request works with the existing PostgreSQL owner.
+An optional caller-supplied username is the top-level `username` field on that same action and
+requires the corrected owner. The owner shows fixed choices read-only for approval and always
+generates the password. Optional caller labels follow the existing PostgreSQL label rules. Set
+`resourceId` to pin the picker to one accessible PostgreSQL resource.
 
 After creation the block validates the child manager, resource ID, and fresh caller-scoped
 connection list before changing controlled IDs. Removing an ID only changes selection. A
