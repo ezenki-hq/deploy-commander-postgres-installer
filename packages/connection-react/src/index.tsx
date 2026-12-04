@@ -24,7 +24,6 @@ export type PostgresConnectionBlockProps = PostgresConnectionOptions & {
 };
 
 export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): ReactElement {
-  const [promptOpen, setPromptOpen] = useState(false);
   const [draft, setDraft] = useState({ database: '', username: '' });
   const [state, setState] = useState<ConnectionSelectionState>({
     resources: [],
@@ -37,7 +36,6 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
     status: { kind: 'loading' },
   });
   const controller = useRef<PostgresConnectionBlockController | null>(null);
-  const promptContext = useRef<{ wire: Wire; pin?: string; resourceId?: string } | null>(null);
   const promptMode = props.request === 'prompt';
   const managerRequest = typeof props.request === 'object' ? props.request : undefined;
   const settings = promptMode
@@ -69,40 +67,20 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
     props.onDataChange,
   ]);
   useEffect(() => {
-    promptContext.current = null;
-    setPromptOpen(false);
     setDraft({ database: '', username: '' });
   }, [props.wire, props.resourceId, props.request, state.resourceId]);
-  const startCreate = () => {
-    if (promptMode) {
-      promptContext.current = {
-        wire: props.wire,
-        pin: props.resourceId,
-        resourceId: state.resourceId,
-      };
-      setPromptOpen(true);
-      return;
-    }
-    void controller.current?.create(managerRequest);
-  };
   const submitPrompt = () => {
-    const context = promptContext.current;
-    if (
-      !context ||
-      context.wire !== props.wire ||
-      context.pin !== props.resourceId ||
-      context.resourceId !== state.resourceId ||
-      !draft.database.trim()
-    )
-      return;
+    if (!state.resourceId || !draft.database.trim()) return;
     const request: PostgresDatabaseRequest = {
       database: draft.database.trim(),
       ...(draft.username.trim() ? { username: draft.username } : {}),
     };
-    promptContext.current = null;
-    setPromptOpen(false);
     setDraft({ database: '', username: '' });
     void controller.current?.create(request);
+  };
+  const startCreate = () => {
+    if (promptMode) submitPrompt();
+    else void controller.current?.create(managerRequest);
   };
   const pending = state.status.kind === 'pending' || state.loading;
   return (
@@ -147,7 +125,9 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
         <button
           className="dcmsdk-button dcmsdk-button-primary"
           type="button"
-          disabled={pending || promptOpen || !state.resourceId || !state.canAdd}
+          disabled={
+            pending || !state.resourceId || !state.canAdd || (promptMode && !draft.database.trim())
+          }
           onClick={startCreate}
         >
           Create PostgreSQL connection
@@ -163,8 +143,8 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
           </button>
         )}
       </div>
-      {promptOpen && (
-        <div className="dcmsdk-section" role="dialog" aria-label="Request PostgreSQL connection">
+      {promptMode && (
+        <div className="dcmsdk-section" aria-label="Request PostgreSQL connection">
           <label className="dcmsdk-field">
             <span className="dcmsdk-label">Database</span>
             <input
@@ -185,21 +165,10 @@ export function PostgresConnectionBlock(props: PostgresConnectionBlockProps): Re
             <button
               className="dcmsdk-button"
               type="button"
-              onClick={() => {
-                promptContext.current = null;
-                setPromptOpen(false);
-                setDraft({ database: '', username: '' });
-              }}
+              disabled={pending}
+              onClick={() => setDraft({ database: '', username: '' })}
             >
               Cancel
-            </button>
-            <button
-              className="dcmsdk-button dcmsdk-button-primary"
-              type="button"
-              disabled={!draft.database.trim()}
-              onClick={submitPrompt}
-            >
-              Continue
             </button>
           </div>
         </div>

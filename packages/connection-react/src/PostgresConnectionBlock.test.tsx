@@ -115,7 +115,7 @@ it('passes fixed simple settings to the owner', async () => {
   expect(transport.calls.filter((call) => call.request === 'getResource')).toEqual([]);
 });
 
-it('prompts for a database and optional username only after the create action', async () => {
+it('shows the request form as soon as prompt mode is selected', async () => {
   const transport = wire();
   render(
     <PostgresConnectionBlock
@@ -127,17 +127,16 @@ it('prompts for a database and optional username only after the create action', 
     />,
   );
   await screen.findByRole('option', { name: 'connection-1' });
-  expect(screen.queryByLabelText('Database')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
-
   const database = await screen.findByLabelText('Database');
   const username = screen.getByLabelText('Username (optional)');
-  const continueButton = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
-  expect(continueButton.disabled).toBe(true);
+  const createButton = screen.getByRole('button', {
+    name: 'Create PostgreSQL connection',
+  }) as HTMLButtonElement;
+  expect(createButton.disabled).toBe(true);
   fireEvent.change(database, { target: { value: 'orders' } });
   fireEvent.change(username, { target: { value: 'orders_app' } });
-  expect(continueButton.disabled).toBe(false);
-  fireEvent.click(continueButton);
+  expect(createButton.disabled).toBe(false);
+  fireEvent.click(createButton);
 
   await waitFor(() => expect(transport.value.startInterface).toHaveBeenCalledOnce());
   expect(transport.value.startInterface).toHaveBeenCalledWith({
@@ -153,7 +152,7 @@ it('prompts for a database and optional username only after the create action', 
   });
 });
 
-it('discards a cancelled prompt and clears unsent values when request mode changes', async () => {
+it('clears the visible form on cancel and context changes', async () => {
   const transport = wire();
   const props = {
     wire: transport.value,
@@ -164,16 +163,14 @@ it('discards a cancelled prompt and clears unsent values when request mode chang
   };
   const view = render(<PostgresConnectionBlock {...props} />);
   await screen.findByRole('option', { name: 'connection-1' });
-  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(transport.value.startInterface).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
-  expect(((await screen.findByLabelText('Database')) as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('');
   const replacementWire = wire();
   view.rerender(<PostgresConnectionBlock {...props} wire={replacementWire.value} />);
-  expect(screen.queryByLabelText('Database')).toBeNull();
+  expect((screen.getByLabelText('Database') as HTMLInputElement).value).toBe('');
   expect(transport.value.startInterface).not.toHaveBeenCalled();
 });
 

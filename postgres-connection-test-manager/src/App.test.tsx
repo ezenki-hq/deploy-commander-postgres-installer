@@ -79,13 +79,11 @@ it('collects request values inside the connection block only in prompt mode', as
     target: { value: 'prompt' },
   });
   await screen.findByRole('option', { name: 'postgres' });
-  expect(screen.queryByLabelText('Database')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /create postgresql connection/i }));
   fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
   fireEvent.change(screen.getByLabelText('Username (optional)'), {
     target: { value: 'orders_app' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   await waitFor(() =>
     expect(startInterface).toHaveBeenCalledWith({
       manager: 'owner',
@@ -160,13 +158,12 @@ it('shows where to configure each request and keeps the chosen server when switc
   expect(
     screen.getByText('Create opens a form here for the database and optional username.'),
   ).toBeTruthy();
-  await expectReadyOnSecond();
-  expect(screen.queryByRole('dialog')).toBeNull();
-  fireEvent.click(createButton());
-  const dialog = await screen.findByRole('dialog', { name: 'Request PostgreSQL connection' });
-  expect(dialog).toBeTruthy();
+  expect(screen.getByLabelText('Database')).toBeTruthy();
+  expect(screen.getByLabelText('Username (optional)')).toBeTruthy();
+  expect(createButton().disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Database'), { target: { value: 'orders' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  await expectReadyOnSecond();
+  fireEvent.click(createButton());
   await waitFor(() =>
     expect(startInterface).toHaveBeenNthCalledWith(1, {
       manager: 'owner',

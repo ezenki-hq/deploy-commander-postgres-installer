@@ -252,7 +252,7 @@ it('collects a database in the block prompt and lets PostgreSQL generate the log
   await screen.findByRole('option', { name: 'postgres' });
   fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
   expect(
     await screen.findByRole('dialog', { name: /approve postgresql connection/i }),
   ).toBeTruthy();
