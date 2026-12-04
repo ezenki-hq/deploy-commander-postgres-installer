@@ -11,12 +11,15 @@ import type {
   ConnectionSummary,
 } from '@ezenki/deploy-commander-manager-sdk-core';
 
-export type PostgresConnectionSettings = {
-  mode: 'simple';
+export type PostgresDatabaseRequest = {
   database: string;
   username?: string;
   labels?: Record<string, string>;
 };
+export type PostgresConnectionSettings = PostgresDatabaseRequest & { mode: 'simple' };
+export type PostgresConnectionRequestResult =
+  | { kind: 'cancelled' }
+  | { kind: 'created'; connection: ConnectionSummary; connections: ConnectionSummary[] };
 export type PostgresConnectionOptions = {
   resourceId?: string;
   settings?: PostgresConnectionSettings;
@@ -24,8 +27,12 @@ export type PostgresConnectionOptions = {
 
 const PAGE_SIZE = 50;
 export type PostgresConnectionBlockData = { connectionIds: readonly string[] };
-export type PostgresConnectionBlockController = Omit<ConnectionSelectionController, 'configure'> & {
+export type PostgresConnectionBlockController = Omit<
+  ConnectionSelectionController,
+  'configure' | 'create'
+> & {
   configure(configuration: PostgresConnectionBlockConfiguration): void;
+  create(request?: PostgresDatabaseRequest): Promise<void>;
 };
 export type PostgresConnectionBlockConfiguration = PostgresConnectionOptions & {
   wire: Wire;
@@ -36,7 +43,13 @@ export type PostgresConnectionBlockConfiguration = PostgresConnectionOptions & {
 export function createPostgresConnectionActions(
   wire: Wire,
   options: PostgresConnectionOptions = {},
-): ConnectionConsumerActions {
+  getRequestOverride: () => PostgresDatabaseRequest | undefined = () => undefined,
+): ConnectionConsumerActions & {
+  requestConnection(
+    resourceId: string,
+    request?: PostgresDatabaseRequest,
+  ): Promise<PostgresConnectionRequestResult>;
+} {
   const core = createCoreActions(wire);
   async function resources(
     query: ConnectionResourceQuery,
@@ -147,7 +160,7 @@ export function createPostgresConnectionActions(
         throw new Error('PostgreSQL resource is unavailable');
       return connection;
     },
-    async requestConnection(resourceId: string) {
+    async requestConnection(resourceId: string, request?: PostgresDatabaseRequest) {
       if (options.resourceId && options.resourceId !== resourceId)
         throw new Error('PostgreSQL resource is not available');
       const resource = (await resources({ resourceId })).find(
@@ -161,18 +174,21 @@ export function createPostgresConnectionActions(
       const manager = await currentManager();
       if (resource.manager === manager)
         throw new Error('Cannot request a connection to a resource owned by this manager');
+      const requestSettings = request ?? getRequestOverride() ?? options.settings;
+      if (requestSettings && !requestSettings.database.trim())
+        throw new Error('A PostgreSQL database name is required');
       const metadata = {
         action: 'create-connection',
         resource: resourceId,
-        ...(options.settings
+        ...(requestSettings
           ? {
               scope: 'database',
               operation: 'create',
-              database: options.settings.database,
-              ...(options.settings.username !== undefined
-                ? { username: options.settings.username }
+              database: requestSettings.database,
+              ...(requestSettings.username !== undefined
+                ? { username: requestSettings.username }
                 : {}),
-              ...(options.settings.labels ? { labels: options.settings.labels } : {}),
+              ...(requestSettings.labels ? { labels: requestSettings.labels } : {}),
             }
           : {}),
       };
@@ -204,6 +220,8 @@ export function createPostgresConnectionBlockController(
   let active: ConnectionSelectionController | undefined;
   let activeWire: Wire | undefined;
   let activeKey = '';
+  let activeRequest: PostgresDatabaseRequest | undefined;
+  let creating = false;
   return {
     configure(configuration: PostgresConnectionBlockConfiguration) {
       const key = JSON.stringify({
@@ -215,7 +233,7 @@ export function createPostgresConnectionBlockController(
         activeWire = configuration.wire;
         activeKey = key;
         active = createConnectionSelectionController(
-          createPostgresConnectionActions(configuration.wire, configuration),
+          createPostgresConnectionActions(configuration.wire, configuration, () => activeRequest),
           onStateChange,
         );
       }
@@ -237,8 +255,15 @@ export function createPostgresConnectionBlockController(
     remove(id) {
       active?.remove(id);
     },
-    create() {
-      return active?.create() ?? Promise.resolve();
+    create(request) {
+      if (!active || creating) return Promise.resolve();
+      const controller = active;
+      activeRequest = request;
+      creating = true;
+      return Promise.resolve(controller.create()).finally(() => {
+        activeRequest = undefined;
+        creating = false;
+      });
     },
     delete(id) {
       return active?.delete(id) ?? Promise.resolve();

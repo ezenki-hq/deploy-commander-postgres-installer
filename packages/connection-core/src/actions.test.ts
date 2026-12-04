@@ -449,6 +449,31 @@ describe('createPostgresConnectionActions', () => {
     });
   });
 
+  it('uses a per-call database request and rejects a blank database before opening the owner', async () => {
+    const { wire } = recordingWire();
+    const actions = createPostgresConnectionActions(wire);
+
+    await expect(
+      actions.requestConnection('owner-postgres', { database: 'orders', username: 'orders_app' }),
+    ).resolves.toEqual({ kind: 'cancelled' });
+    expect(wire.startInterface).toHaveBeenCalledWith({
+      manager: 'owner-manager',
+      metadata: {
+        action: 'create-connection',
+        resource: 'owner-postgres',
+        scope: 'database',
+        operation: 'create',
+        database: 'orders',
+        username: 'orders_app',
+      },
+    });
+
+    await expect(actions.requestConnection('owner-postgres', { database: '   ' })).rejects.toThrow(
+      /database name/i,
+    );
+    expect(wire.startInterface).toHaveBeenCalledOnce();
+  });
+
   it('uses the documented create request and connection result when settings are omitted', async () => {
     const connection = {
       id: 'connection-1',

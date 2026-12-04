@@ -238,6 +238,88 @@ it('uses the legacy owner approval request and returns no selection when the own
   integrated.ownerView()?.unmount();
 });
 
+it('collects a database in the block prompt and lets PostgreSQL generate the login', async () => {
+  const integrated = makeIntegratedWire();
+  const onDataChange = vi.fn();
+  render(
+    <PostgresConnectionBlock
+      wire={integrated.consumerWire}
+      request="prompt"
+      data={{ connectionIds: [] }}
+      onDataChange={onDataChange}
+    />,
+  );
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(
+    await screen.findByRole('dialog', { name: /approve postgresql connection/i }),
+  ).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+  await waitFor(() =>
+    expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] }),
+  );
+  expect(integrated.consumerWire.startInterface).toHaveBeenCalledExactlyOnceWith({
+    manager: 'owner',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+    },
+  });
+  expect((integrated.runOptions[0] as any).secrets.USERNAME).toMatch(/^dc_user_[0-9a-f]{32}$/);
+  integrated.ownerView()?.unmount();
+});
+
+it.each([
+  ['generated login', '', /^dc_user_[0-9a-f]{32}$/],
+  ['operator-selected login', 'orders_app', 'orders_app'],
+])('lets PostgreSQL configure the database and %s', async (_label, username, expectedUsername) => {
+  const integrated = makeIntegratedWire();
+  const onDataChange = vi.fn();
+  render(
+    <PostgresConnectionBlock
+      wire={integrated.consumerWire}
+      data={{ connectionIds: [] }}
+      onDataChange={onDataChange}
+    />,
+  );
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  expect(
+    await screen.findByRole('dialog', { name: /approve postgresql connection/i }),
+  ).toBeTruthy();
+  fireEvent.change(await screen.findByLabelText('New database name'), {
+    target: { value: 'orders' },
+  });
+  if (username)
+    fireEvent.change(screen.getByLabelText('PostgreSQL username (optional)'), {
+      target: { value: username },
+    });
+  await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+  await waitFor(() =>
+    expect(onDataChange).toHaveBeenCalledWith({ connectionIds: ['connection-created'] }),
+  );
+  expect(integrated.consumerWire.startInterface).toHaveBeenCalledExactlyOnceWith({
+    manager: 'owner',
+    metadata: { action: 'create-connection', resource: 'pg-1' },
+  });
+  expect((integrated.runOptions[0] as any).secrets.USERNAME).toMatch(expectedUsername);
+  expect(integrated.ownerWire.close).toHaveBeenCalledWith({
+    manager: 'owner',
+    ok: true,
+    result: {
+      connection: expect.objectContaining({ id: 'connection-created', resource: 'pg-1' }),
+    },
+  });
+  integrated.ownerView()?.unmount();
+});
+
 it.each([
   ['unpinned', undefined],
   ['pinned', 'pg-1'],

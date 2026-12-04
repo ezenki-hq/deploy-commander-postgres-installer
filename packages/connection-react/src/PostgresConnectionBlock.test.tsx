@@ -109,6 +109,97 @@ it('passes fixed simple settings to the owner', async () => {
   expect(transport.calls.filter((call) => call.request === 'getResource')).toEqual([]);
 });
 
+it('prompts for a database and optional username only after the create action', async () => {
+  const transport = wire();
+  render(
+    <PostgresConnectionBlock
+      wire={transport.value}
+      resourceId="pg-1"
+      request="prompt"
+      data={{ connectionIds: [] }}
+      onDataChange={vi.fn()}
+    />,
+  );
+  await screen.findByRole('option', { name: 'connection-1' });
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+
+  const database = await screen.findByLabelText('Database');
+  const username = screen.getByLabelText('Username (optional)');
+  const continueButton = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
+  expect(continueButton.disabled).toBe(true);
+  fireEvent.change(database, { target: { value: 'orders' } });
+  fireEvent.change(username, { target: { value: 'orders_app' } });
+  expect(continueButton.disabled).toBe(false);
+  fireEvent.click(continueButton);
+
+  await waitFor(() => expect(transport.value.startInterface).toHaveBeenCalledOnce());
+  expect(transport.value.startInterface).toHaveBeenCalledWith({
+    manager: 'owner',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+      username: 'orders_app',
+    },
+  });
+});
+
+it('discards a cancelled prompt and clears unsent values when request mode changes', async () => {
+  const transport = wire();
+  const props = {
+    wire: transport.value,
+    resourceId: 'pg-1',
+    request: 'prompt' as const,
+    data: { connectionIds: [] },
+    onDataChange: vi.fn(),
+  };
+  const view = render(<PostgresConnectionBlock {...props} />);
+  await screen.findByRole('option', { name: 'connection-1' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  fireEvent.change(await screen.findByLabelText('Database'), { target: { value: 'orders' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(transport.value.startInterface).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  expect(((await screen.findByLabelText('Database')) as HTMLInputElement).value).toBe('');
+  const replacementWire = wire();
+  view.rerender(<PostgresConnectionBlock {...props} wire={replacementWire.value} />);
+  expect(screen.queryByLabelText('Database')).toBeNull();
+  expect(transport.value.startInterface).not.toHaveBeenCalled();
+});
+
+it('uses manager-supplied values ahead of the compatibility settings prop', async () => {
+  const transport = wire();
+  vi.mocked(transport.value.sendRPC).mockImplementation(async ({ request }: any) => {
+    if (request === 'getManager') return { ok: true, result: 'consumer' } as any;
+    if (request === 'getResources')
+      return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } } as any;
+    if (request === 'getConnections')
+      return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } } as any;
+    return { ok: false, error: new Error('unexpected') } as any;
+  });
+  render(
+    <PostgresConnectionBlock
+      wire={transport.value}
+      resourceId="pg-1"
+      request={{ database: 'ledger', username: 'ledger_app' }}
+      settings={{ mode: 'simple', database: 'ignored' }}
+      data={{ connectionIds: [] }}
+      onDataChange={vi.fn()}
+    />,
+  );
+  await screen.findByRole('option', { name: 'postgres' });
+  fireEvent.click(screen.getByRole('button', { name: 'Create PostgreSQL connection' }));
+  await waitFor(() => expect(transport.value.startInterface).toHaveBeenCalledOnce());
+  expect(transport.value.startInterface).toHaveBeenCalledWith({
+    manager: 'owner',
+    metadata: expect.objectContaining({ database: 'ledger', username: 'ledger_app' }),
+  });
+});
+
 it('ignores a pending child result after replacing settings', async () => {
   let resolveChild!: (value: any) => void;
   const childClose = new Promise<any>((resolve) => {

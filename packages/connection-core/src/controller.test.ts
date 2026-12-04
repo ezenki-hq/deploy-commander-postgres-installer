@@ -190,3 +190,70 @@ it('does not restore a caller connection from an ineligible pinned resource', as
   );
   controller.dispose();
 });
+
+it('uses a per-create request once and does not reuse it after cancellation', async () => {
+  const resource = {
+    id: 'pg-1',
+    manager: 'owner',
+    agent: 'agent',
+    type: 'postgres',
+    name: 'postgres',
+    external: false,
+    created_at: 'now',
+    updated_at: 'now',
+  };
+  const closes: Array<(response: unknown) => void> = [];
+  const wire = {
+    sendRPC: vi.fn(async ({ request }: { request: string }) => {
+      if (request === 'getManager') return { ok: true, result: 'consumer' };
+      if (request === 'getResources')
+        return { ok: true, result: { items: [resource], limit: 50, offset: 0, total: 1 } };
+      if (request === 'getConnections')
+        return { ok: true, result: { items: [], limit: 50, offset: 0, total: 0 } };
+      return { ok: false, error: new Error('unexpected') };
+    }),
+    startInterface: vi.fn(async () => ({
+      wire: {} as Wire,
+      close: new Promise((resolve) => closes.push(resolve)),
+    })),
+    sendToParent: vi.fn(),
+    sendToChild: vi.fn(),
+    close: vi.fn(),
+    end: vi.fn(),
+  } as unknown as Wire;
+  const controller = createPostgresConnectionBlockController(vi.fn());
+  controller.configure({ wire, data: { connectionIds: [] }, onDataChange: vi.fn() });
+  await vi.waitFor(() =>
+    expect(wire.sendRPC).toHaveBeenCalledWith(
+      expect.objectContaining({ request: 'getConnections' }),
+    ),
+  );
+
+  const first = controller.create({ database: 'orders', username: 'orders_app' });
+  await vi.waitFor(() => expect(wire.startInterface).toHaveBeenCalledOnce());
+  const duplicate = controller.create({ database: 'ignored' });
+  await vi.waitFor(() => expect(wire.startInterface).toHaveBeenCalledOnce());
+  expect(wire.startInterface).toHaveBeenLastCalledWith({
+    manager: 'owner',
+    metadata: {
+      action: 'create-connection',
+      resource: 'pg-1',
+      scope: 'database',
+      operation: 'create',
+      database: 'orders',
+      username: 'orders_app',
+    },
+  });
+  closes[0]({ ok: false, error: { status: 499, message: 'cancelled' } });
+  await Promise.all([first, duplicate]);
+
+  const second = controller.create();
+  await vi.waitFor(() => expect(wire.startInterface).toHaveBeenCalledTimes(2));
+  expect(wire.startInterface).toHaveBeenLastCalledWith({
+    manager: 'owner',
+    metadata: { action: 'create-connection', resource: 'pg-1' },
+  });
+  closes[1]({ ok: false, error: { status: 499, message: 'cancelled' } });
+  await second;
+  controller.dispose();
+});
